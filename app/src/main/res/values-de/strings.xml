@@ -213,6 +213,8 @@
     <string name="at_a_glance_settings">\"Auf einen Blick\" Einstellungen</string>
     <string name="at_a_glance_description">Ereignisse und Informationen verwalten</string>
     <string name="at_a_glance">Auf einen Blick</string>
+    <string name="pin_event_list">Ereignisliste anpinnen</string>
+    <string name="pin_event_list_description">Hält die Ereignisliste von „Auf einen Blick“ dauerhaft ausgeklappt, statt Benachrichtigungen anzuzeigen</string>
     <string name="wallpaper">Hintergrundbild</string>
     <string name="select_wallpaper">Hintergrundbild auswählen</string>
     <string name="toggle_apps">Apps umschalten</string>

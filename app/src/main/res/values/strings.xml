@@ -215,6 +215,8 @@
     <string name="at_a_glance_settings">At a Glance Settings</string>
     <string name="at_a_glance_description">Manage events and information shown</string>
     <string name="at_a_glance">At a Glance</string>
+    <string name="pin_event_list">Pin Event List</string>
+    <string name="pin_event_list_description">Keep the At a Glance event list expanded instead of showing notifications</string>
     <string name="wallpaper">Wallpaper</string>
     <string name="select_wallpaper">Select Wallpaper</string>
     <string name="toggle_apps">Toggle Apps</string>

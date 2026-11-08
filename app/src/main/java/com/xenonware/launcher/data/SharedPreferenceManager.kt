@@ -216,6 +216,14 @@ class SharedPreferenceManager(context: Context) {
         get() = prefs.getBoolean("hide_at_a_glance", false)
         set(value) = prefs.edit { putBoolean("hide_at_a_glance", value) }
 
+    /**
+     * When enabled, the notification page keeps the At a Glance event list expanded and always
+     * shows a pin button in the bottom-right corner so the user can toggle this state.
+     */
+    var pinEventList: Boolean
+        get() = prefs.getBoolean("pin_event_list", false)
+        set(value) = prefs.edit { putBoolean("pin_event_list", value) }
+
     var hideDockScrolling: Boolean
         get() = prefs.getBoolean("hide_dock_scrolling", false)
         set(value) = prefs.edit { putBoolean("hide_dock_scrolling", value) }

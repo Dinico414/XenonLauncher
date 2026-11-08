@@ -335,6 +335,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _hideAtAGlance = MutableStateFlow(sharedPreferenceManager.hideAtAGlance)
     val hideAtAGlance: StateFlow<Boolean> = _hideAtAGlance.asStateFlow()
 
+    private val _pinEventList = MutableStateFlow(sharedPreferenceManager.pinEventList)
+    val pinEventList: StateFlow<Boolean> = _pinEventList.asStateFlow()
+
     private val _hideDockScrolling = MutableStateFlow(sharedPreferenceManager.hideDockScrolling)
     val hideDockScrolling: StateFlow<Boolean> = _hideDockScrolling.asStateFlow()
 
@@ -541,6 +544,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             "clock_size_scale" -> _clockSizeScale.value = sharedPreferenceManager.clockSizeScale
             "clock_font" -> _clockFont.value = sharedPreferenceManager.clockFont
             "hide_at_a_glance" -> _hideAtAGlance.value = sharedPreferenceManager.hideAtAGlance
+            "pin_event_list" -> _pinEventList.value = sharedPreferenceManager.pinEventList
             "hide_dock_scrolling" -> _hideDockScrolling.value = sharedPreferenceManager.hideDockScrolling
             "hide_dock_scrolling_only_small" -> _hideDockScrollingOnlySmall.value = sharedPreferenceManager.hideDockScrollingOnlySmall
             "hide_dock_widgets" -> _hideDockWidgets.value = sharedPreferenceManager.hideDockWidgets
@@ -756,6 +760,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setHideAtAGlance(enabled: Boolean) {
         sharedPreferenceManager.hideAtAGlance = enabled
         _hideAtAGlance.value = enabled
+    }
+
+    fun setPinEventList(enabled: Boolean) {
+        sharedPreferenceManager.pinEventList = enabled
+        _pinEventList.value = enabled
     }
 
     fun setHideDockScrolling(enabled: Boolean) {

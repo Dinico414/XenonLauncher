@@ -296,6 +296,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             "clock_size_scale" -> _clockSizeScale.value = prefManager.clockSizeScale
             "clock_font" -> _clockFont.value = prefManager.clockFont
             "hide_at_a_glance" -> _hideAtAGlance.value = prefManager.hideAtAGlance
+            "pin_event_list" -> _pinEventList.value = prefManager.pinEventList
             "hide_dock_scrolling" -> _hideDockScrolling.value = prefManager.hideDockScrolling
             "hide_dock_scrolling_only_small" -> _hideDockScrollingOnlySmall.value = prefManager.hideDockScrollingOnlySmall
             "hide_dock_widgets" -> _hideDockWidgets.value = prefManager.hideDockWidgets
@@ -450,6 +451,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _hideAtAGlance = MutableStateFlow(prefManager.hideAtAGlance)
     val hideAtAGlance: StateFlow<Boolean> = _hideAtAGlance
+
+    private val _pinEventList = MutableStateFlow(prefManager.pinEventList)
+    val pinEventList: StateFlow<Boolean> = _pinEventList
+
+    fun setPinEventList(enabled: Boolean) {
+        prefManager.pinEventList = enabled
+        _pinEventList.value = enabled
+    }
 
     private val _hideDockScrolling = MutableStateFlow(prefManager.hideDockScrolling)
     val hideDockScrolling: StateFlow<Boolean> = _hideDockScrolling

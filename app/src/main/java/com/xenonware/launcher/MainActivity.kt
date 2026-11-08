@@ -422,6 +422,7 @@ class MainActivity : ComponentActivity() {
                 val blurSetting by viewModel.blurEnabled.collectAsState()
                 val showClockAtAGlance by viewModel.showClockAtAGlance.collectAsState()
                 val hideAtAGlance by viewModel.hideAtAGlance.collectAsState()
+                val pinEventList by viewModel.pinEventList.collectAsState()
                 val hideDockScrolling by viewModel.hideDockScrolling.collectAsState()
                 val hideDockScrollingOnlySmall by viewModel.hideDockScrollingOnlySmall.collectAsState()
                 val hideDockWidgets by viewModel.hideDockWidgets.collectAsState()
@@ -478,6 +479,8 @@ class MainActivity : ComponentActivity() {
                     blurSetting = blurSetting,
                     showClockAtAGlance = showClockAtAGlance,
                     hideAtAGlance = hideAtAGlance,
+                    pinEventList = pinEventList,
+                    onTogglePinEventList = { viewModel.setPinEventList(!pinEventList) },
                     hideDockScrolling = hideDockScrolling,
                     hideDockScrollingOnlySmall = hideDockScrollingOnlySmall,
                     hideDockWidgets = hideDockWidgets,
@@ -670,6 +673,8 @@ fun LauncherScreen(
     blurSetting: Boolean,
     showClockAtAGlance: Boolean,
     hideAtAGlance: Boolean,
+    pinEventList: Boolean,
+    onTogglePinEventList: () -> Unit,
     notificationIndicatorType: Int,
     notificationMessageType: Int,
     appLabelsEnabled: Boolean,
@@ -886,6 +891,8 @@ fun LauncherScreen(
                                         currentDate = currentDate,
                                         showClock = showClockAtAGlance,
                                         hideAtAGlance = hideAtAGlance,
+                                        pinEventList = pinEventList,
+                                        onTogglePinEventList = onTogglePinEventList,
                                         indicatorType = notificationIndicatorType,
                                         messageType = notificationMessageType,
                                         notifications = notifications,
