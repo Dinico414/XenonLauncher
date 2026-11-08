@@ -99,10 +99,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -152,6 +154,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -222,13 +225,6 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
-/**
- * Process-wide cache of dominant icon colors.
- *
- * `remember(app) { ColorUtils.getDominantColor(...) }` only survives while the composable is
- * alive. Every time this page left and re-entered composition (e.g. coming back from the media
- * page), every tab and every notification recomputed its color on the main thread.
- */
 private object AppColorCache {
     private val cache = LruCache<String, Color>(256)
 
@@ -251,10 +247,6 @@ private object AppColorCache {
 private fun rememberAppColor(app: AppInfo?): Color =
     remember(app?.packageName, app?.icon) { AppColorCache.get(app) }
 
-/**
- * The calendar used to be reloaded every time the page entered composition. Re-entering within
- * this window skips the immediate reload; the periodic refresh still runs while the page is shown.
- */
 private object CalendarRefreshThrottle {
     const val MIN_REENTRY_INTERVAL_MS = 30_000L
 
@@ -262,15 +254,15 @@ private object CalendarRefreshThrottle {
     var lastLoadElapsed = 0L
 }
 
-/**
- * Last non-empty tab data, kept so the tabs don't vanish mid exit-animation when everything is
- * cleared. A plain holder, not snapshot state: it is only read in the same composition that makes
- * the notification count drop to zero, so observing it would just add recompositions.
- */
 private class LastTabs {
     var packages: List<String> = emptyList()
     var groups: Map<String, List<LauncherNotification>> = emptyMap()
 }
+
+
+private val NotificationTabStripHeight = ExtraBigSpacing
+
+private const val DOUBLE_TAP_TIMEOUT_MS = 300L
 
 @Composable
 fun NotificationPage(
@@ -304,49 +296,46 @@ fun NotificationPage(
     val showMuteNotifications by viewModel.showMuteNotifications.collectAsState()
     val showPermanentNotifications by viewModel.showPermanentNotifications.collectAsState()
     val disableGrouping by viewModel.disableGrouping.collectAsState()
-    // User's size multiplier for the At a Glance clock, so the notification page and the settings
-    // slider always describe the same thing.
     val clockSizeScale by viewModel.clockSizeScale.collectAsState()
     val clockFont by viewModel.clockFont.collectAsState()
+
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val disableLandscape = shouldDisableLandscapeLayout(context)
+    val useLandscapeLayout = isLandscape && !disableLandscape
+    val windowInfo = LocalWindowInfo.current
+    val density = LocalDensity.current
+    val windowWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
+    val isWideScreen = windowWidthDp >= 600.dp
+    val glanceHidesNotifications = !useLandscapeLayout && !isWideScreen
+    val glanceKeepsNotifications = !glanceHidesNotifications
 
     var selectedPackage by remember { mutableStateOf<String?>(null) }
     var showAtAGlanceMenu by remember { mutableStateOf(false) }
     var showPageMenu by remember { mutableStateOf(false) }
     var dropDownOffset by remember { mutableStateOf(Offset.Zero) }
-
-    // Long-pressing the At a Glance counter or its arrows opens the full event list. On a
-    // compact portrait screen the notification area makes way for it; in landscape or on a
-    // wide screen there is room, so only the At a Glance column itself changes.
     var isGlanceExpanded by remember { mutableStateOf(false) }
-
-    // Pin mode (persisted): the event list stays expanded and a pin button is always shown so
-    // the state can be toggled. While a notification tab is selected the page falls back to the
-    // normal At a Glance + notifications view, but the pin button stays put.
     val pinModeActive = pinEventList && !hideAtAGlance
-    // The event list owns the whole column when explicitly expanded OR while pinned with no
-    // notification tab selected. Selecting a tab (or an event, which returns to At a Glance)
-    // drops back to the normal view.
     val eventListFullscreen = (isGlanceExpanded || pinModeActive) && (selectedPackage == null)
-    // What the At a Glance section should actually render. In pin mode the list is shown only
-    // while no notification tab is selected - choosing a tab drops straight back to the compact
-    // At a Glance + notifications view, closing/clearing the tab returns to the fullscreen list.
-    // When not pinned this is simply the manual expansion, so the default behaviour is untouched.
-    val eventListShown = if (pinModeActive) eventListFullscreen else isGlanceExpanded
+    val eventListShown = when {
+        glanceKeepsNotifications -> pinModeActive || isGlanceExpanded
+        pinModeActive -> eventListFullscreen
+        else -> isGlanceExpanded
+    }
 
     var atAGlanceSectionPos by remember { mutableStateOf(Offset.Zero) }
     var pageContainerPos by remember { mutableStateOf(Offset.Zero) }
+    var landscapeRowPos by remember { mutableStateOf(Offset.Zero) }
+    var landscapeRowSize by remember { mutableStateOf(IntSize.Zero) }
+    var atAGlanceSectionWidth by remember { mutableIntStateOf(0) }
+    var landscapeTabStripCenterYRoot by remember { mutableFloatStateOf(0f) }
 
     val haptic = LocalHapticFeedback.current
     val offsets = remember { mutableStateMapOf<String, Float>() }
-    // Kept as a State object, not a value: the delete button reports its root bounds from
-    // onGloballyPositioned, which fires on every frame the pager moves. Passing the value down
-    // as a parameter recomposed this page and the whole tab strip once per swipe frame; the
-    // only consumer (the drag-over-delete check) reads it at gesture time instead.
     val deleteButtonBounds = remember { mutableStateOf(Rect.Zero) }
 
-    // Owned by the ViewModel so LauncherScreen can close the reply when the app
-    // drawer opens, and so the dock can freeze its IME padding while one is open.
-    val replyingNotificationKey by viewModel.replyingNotificationKey.collectAsState()
+   val replyingNotificationKey by viewModel.replyingNotificationKey.collectAsState()
 
     BackHandler(enabled = selectedPackage != null || showAtAGlanceMenu || showPageMenu || isGlanceExpanded) {
         if (showAtAGlanceMenu) showAtAGlanceMenu = false
@@ -449,59 +438,24 @@ fun NotificationPage(
     val effectiveTabs = if (notificationCount > 0) sortedAppPackages else lastTabs.packages
     val effectiveGroups = if (notificationCount > 0) groupedNotifications else lastTabs.groups
 
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val disableLandscape = shouldDisableLandscapeLayout(context)
-    val useLandscapeLayout = isLandscape && !disableLandscape
-    val windowInfo = LocalWindowInfo.current
-    val density = LocalDensity.current
-    val windowWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
-    val isWideScreen = windowWidthDp >= 600.dp
-    val glanceHidesNotifications = !useLandscapeLayout && !isWideScreen
     // 0 = default layout, 1 = the event list owns the whole column
     val glanceExpandProgressState = animateFloatAsState(
         targetValue = if (eventListFullscreen && glanceHidesNotifications) 1f else 0f,
         animationSpec = tween(durationMillis = 300),
         label = "glanceExpand"
     )
-    // Explicitly observe the transition so the tween keeps running for the full 300ms.
-    //
-    // `Modifier.weight()` / `graphicsLayer {}` reads are deferred into the measure and draw
-    // phases, and while the pinned event list owns the page the notification subtree is unmounted,
-    // so nothing in the *composition* was reading this value. The transition therefore got frozen
-    // with no subscribers and jumped straight from 1 to 0 on the first frame after a tab opened -
-    // which is what made the column snap to full height and left only AnimatedContent's own size
-    // transform animating (the "grows from the top").
-    //
-    // Reading it here keeps a composition-phase subscriber alive for the whole transition.
-    val glanceExpandProgress = glanceExpandProgressState.value
+  val glanceExpandProgress = glanceExpandProgressState.value
     LaunchedEffect(hideAtAGlance) {
         if (hideAtAGlance) isGlanceExpanded = false
     }
-    // Unpinning leaves any leftover manual expansion behind so the page returns to the stock
-    // layout. Toggling the pin on expands the list right away.
     LaunchedEffect(pinEventList) {
         isGlanceExpanded = false
-        if (pinEventList) selectedPackage = null
+        if (pinEventList && glanceHidesNotifications) selectedPackage = null
     }
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topPadding = if (statusBarHeight < LargestSpacing) {LargestPadding - statusBarHeight} else { NoPadding }
     val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    // 72dp (dock) + 8dp (dock padding) + 8dp (gap) + 4dp (to match widget vertical padding)
     val dockAreaHeight = HugeBiggerSpacing + navBarHeight + MediumSpacing + MediumSpacing + SmallSpacing
-
-    // Both column weights are a continuous function of the animated [glanceExpandProgress], so
-    // every transition (default <-> expanded <-> pinned) morphs instead of jumping.
-    //
-    // When the fullscreen event list is pinned the notifications column keeps a small reserve so
-    // the tab strip stays docked at the bottom. When it is NOT pinned the list is a plain
-    // fullscreen with no tab strip, so the column collapses to (almost) nothing.
-    //
-    // The reserve itself is animated, so toggling the pin while the list is already fullscreen
-    // morphs the column (and the pin button that rides its top edge) instead of snapping.
-    // NOTE: Modifier.weight() rejects 0f, so an unpinned fullscreen uses a tiny epsilon instead
-    // of an exact zero - visually indistinguishable but legal for the layout system.
     val fullscreenTabReserve by animateFloatAsState(
         targetValue = if (pinModeActive) 0.12f else 0.0001f,
         animationSpec = tween(durationMillis = 300),
@@ -510,51 +464,33 @@ fun NotificationPage(
     val notifColumnWeight = androidx.compose.ui.util.lerp(1f, fullscreenTabReserve, glanceExpandProgress)
     val atAGlanceWeight = androidx.compose.ui.util.lerp(0.28f, 1f, glanceExpandProgress)
 
-    // How far the notification column has actually collapsed, 0 = full size, 1 = nothing left.
-    // While pinned the column parks at [fullscreenTabReserve] instead of zero, so this tops out
-    // at ~0.88 - i.e. the list stays essentially opaque and the opened tab renders solid.
+    val portraitPinButtonNudge: Dp = run {
+        val tabsReserveFraction = if (notificationCount > 0 && glanceHidesNotifications) {
+            ((fullscreenTabReserve - 0.0001f) / 0.1199f).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        androidx.compose.ui.util.lerp((-12).dp.value, 32.dp.value, tabsReserveFraction).dp
+    }
+
+    val portraitPinButtonTopReserve: Dp =
+        if (pinModeActive || eventListShown) {
+            (NotificationTabStripHeight / 2 + portraitPinButtonNudge).coerceAtLeast(0.dp)
+        } else {
+            0.dp
+        }
+
     val collectedColumnWeight = 1f - ((1f - notifColumnWeight) / (1f - fullscreenTabReserve)).coerceIn(0f, 1f)
 
-    // Opacity of the notification list, driven by the *animated* column size rather than the raw
-    // [glanceExpandProgress]: a pin toggle collapses the column back to the tab reserve, so the
-    // list fades in exactly in step with it instead of snapping from fully transparent. On the
-    // default layout the reserve is a no-op (0.0001f), so this stays identical to before.
     val plainCollapseProgress = (1f - collectedColumnWeight).coerceIn(0f, 1f)
 
-    // True only while the list genuinely has no room left - the manual, unpinned fullscreen
-    // expansion where the tabs are gone. A pinned page keeps its tab strip, so its content stays
-    // composed and simply fades/slides back in with the crossfade.
     val listHasNoRoom = collectedColumnWeight <= 0.001f
 
-    // Tab-strip visibility is intentionally NOT driven by a "fully expanded" boolean (which lags
-    // behind the animation): doing so made the tabs blink out on the first frame of a pin -> unpin
-    // transition, while the layout was still animating back to the normal view. Instead, the tabs
-    // only go away in a genuinely *unpinned, manually expanded* fullscreen (the long-press expand),
-    // and once the column has physically collapsed to its reserve - see [listHasNoRoom].
-    // Based on the [isGlanceExpanded] flag (not the derived [eventListShown]) so it never flips a
-    // frame early while the unpin LaunchedEffect has not cleared the flag yet.
     val unpinnedFullscreenNoTabs = isGlanceExpanded && !pinModeActive && glanceHidesNotifications
 
-    // The notification list is blacked out for the WHOLE pinned fullscreen, not just once the
-    // column has finished collapsing. Reading only the animated column size left a gap: the list
-    // crossfade, its edge fade and the items' own animations kept rendering at full opacity for a
-    // frame or two while the event list took over, and again on the first frame after closing a
-    // tab and dropping back to the fullscreen list.
-    val pinnedBlackout = pinModeActive && eventListShown
+    val pinnedBlackout = pinModeActive && eventListShown && glanceHidesNotifications
     val notificationContentAlpha = if (pinnedBlackout) 0f else 1f - plainCollapseProgress
 
-    // Opacity of the tab strip, so it dissolves in step with the column instead of blinking out.
-    //
-    // This must be a continuously-varying value, NOT an `if` on [unpinnedFullscreenNoTabs]: that
-    // flag is derived from the raw [isGlanceExpanded] state and flips on the very first frame of the
-    // expansion, so wrapping the strip in an `if` removed it before any fade could run. Reading the
-    // animated [glanceExpandProgress] instead keeps the strip composed for the whole 300ms, letting
-    // it fade out in lock-step with the column weights.
-    //
-    // A pin toggle keeps the strip fully visible (the pinned list docks its tabs at the bottom and
-    // the pin button rides this edge), so the fade is folded away whenever the strip is not part of
-    // the collapsing layout. The visible, *selected* tab is how the page shows which notification
-    // group is open, so this must stay fully opaque in the normal and pinned views.
     val tabStripAlpha =
         if (unpinnedFullscreenNoTabs) 1f - glanceExpandProgress else 1f
 
@@ -573,8 +509,6 @@ fun NotificationPage(
     val minTopPx = with(density) { (statusBarHeight + topPadding).toPx() }
     val dockAreaPx = with(density) { dockAreaHeight.toPx() }
 
-    // Bounds of the notification being replied to, with our own shift removed so the
-    // value is a stable fixed point instead of feeding back into itself.
     var replyTopPx by remember { mutableFloatStateOf(0f) }
     var replyBottomPx by remember { mutableFloatStateOf(0f) }
 
@@ -585,20 +519,14 @@ fun NotificationPage(
         imeBottomPx
     }
 
-    // Gated on an open reply: without this, any other IME (the app drawer's search,
-    // for example) would re-trigger the lift using the last measured bounds.
     val targetShiftPx = if (!isReplying || replyBottomPx <= 0f || obstructionPx <= 0f) 0f else {
         val targetBottom = windowHeightPx - obstructionPx - gapPx
         val needed = (replyBottomPx - targetBottom).coerceAtLeast(0f)
-        // Never push the top of the item off-screen; if the item is taller than the
-        // available space this pins its top instead and the list stays scrollable.
         val maxShift = (replyTopPx - minTopPx).coerceAtLeast(0f)
         needed.coerceAtMost(maxShift)
     }
 
-    // Kept as a State and only read in effects, callbacks and the offset lambda, so the
-    // animation itself never recomposes the page.
-    val contentShift = animateFloatAsState(
+   val contentShift = animateFloatAsState(
         targetValue = targetShiftPx,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -614,8 +542,6 @@ fun NotificationPage(
         }
     }
 
-    // Bounds are per-reply, so clear them on every transition — including close, so
-    // nothing is left behind for an unrelated keyboard to pick up.
     LaunchedEffect(replyingNotificationKey) {
         replyTopPx = 0f
         replyBottomPx = 0f
@@ -639,6 +565,7 @@ fun NotificationPage(
 
     val landscapeListState = rememberLazyListState()
     val portraitListState = rememberLazyListState()
+    val portraitEventListState = rememberLazyListState()
 
     // Hide keyboard when the main list is scrolled (outside the reply field)
     LaunchedEffect(landscapeListState.isScrollInProgress, portraitListState.isScrollInProgress) {
@@ -683,7 +610,7 @@ fun NotificationPage(
         .padding(top = topPadding)
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
         .onGloballyPositioned { pageContainerPos = it.positionInRoot() }
-        .pointerInput(notificationCount, selectedPackage) {
+        .pointerInput(notificationCount, selectedPackage, eventListShown) {
             detectTapGestures(
                 onLongPress = { offset ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -697,23 +624,48 @@ fun NotificationPage(
                 }
             )
         }
-        .pointerInput(notificationCount, selectedPackage) {
-            var totalVerticalDrag = 0f
-            detectVerticalDragGestures(
-                onVerticalDrag = { _, dragAmount ->
-                    if (notificationCount == 0 || selectedPackage == null) {
-                        totalVerticalDrag += dragAmount
+        .pointerInput(notificationCount, selectedPackage, eventListShown) {
+            fun canIntercept(dragDown: Boolean): Boolean {
+                if (notificationCount > 0 && selectedPackage != null) return false
+                if (eventListShown) {
+                    val info = portraitEventListState.layoutInfo
+                    return info.visibleItemsInfo.isEmpty() || if (dragDown) {
+                        !portraitEventListState.canScrollBackward
+                    } else {
+                        !portraitEventListState.canScrollForward
                     }
+                }
+                return true
+            }
+
+            var totalVerticalDrag = 0f
+            var claimedByPage: Boolean? = null
+
+            detectVerticalDragGestures(
+                onDragStart = {
+                    totalVerticalDrag = 0f
+                    claimedByPage = null
+                },
+                onVerticalDrag = { _, dragAmount ->
+                    val claimed = claimedByPage
+                        ?: canIntercept(dragDown = dragAmount > 0f).also { claimedByPage = it }
+                    if (claimed) totalVerticalDrag += dragAmount
                 },
                 onDragEnd = {
-                    if (totalVerticalDrag < -50f && (notificationCount == 0 || selectedPackage == null)) {
-                        viewModel.setAppDrawerVisible(true)
-                    } else if (totalVerticalDrag > 50f && (notificationCount == 0 || selectedPackage == null)) {
-                        XenonAccessibilityService.openNotificationsOrRequestAccess(context)
+                    if (claimedByPage == true) {
+                        if (totalVerticalDrag < -50f) {
+                            viewModel.setAppDrawerVisible(true)
+                        } else if (totalVerticalDrag > 50f) {
+                            XenonAccessibilityService.openNotificationsOrRequestAccess(context)
+                        }
                     }
                     totalVerticalDrag = 0f
+                    claimedByPage = null
                 },
-                onDragCancel = { totalVerticalDrag = 0f }
+                onDragCancel = {
+                    totalVerticalDrag = 0f
+                    claimedByPage = null
+                }
             )
         }
     ) {
@@ -722,20 +674,28 @@ fun NotificationPage(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = dockAreaHeight),
+                    .padding(bottom = dockAreaHeight)
+                    .onGloballyPositioned {
+                        landscapeRowPos = it.positionInRoot()
+                        landscapeRowSize = it.size
+                    },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Left Side: At a Glance
-                // Sits beside the list, not above it, so it only moves when the whole
-                // screen moves (hardware keyboard).
                 if (!hideAtAGlance) {
-                    Column(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .then(wholeScreenOffset)
                             .padding(horizontal = ExtraLargerPadding)
-                            .onGloballyPositioned { atAGlanceSectionPos = it.positionInRoot() }
+                            .onGloballyPositioned {
+                                // Only the *width* is taken from here (to right-align the pin
+                                // toggle). The height must come from the Row: this child
+                                // shrink-wraps to the At a Glance rows in both axes.
+                                atAGlanceSectionPos = it.positionInRoot()
+                                atAGlanceSectionWidth = it.size.width
+                            }
                             .combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -746,47 +706,67 @@ fun NotificationPage(
                                     showAtAGlanceMenu = true
                                 },
                                 onClick = {}
-                            ),
-                        horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.Center
+                            )
                     ) {
-                        AtAGlance(
-                            currentTime = currentTime,
-                            currentDate = currentDate,
-                            showClock = showClock,
-                            clockSizeScale = clockSizeScale,
-                            clockFont = clockFont,
-                            calendarEvents = calendarEvents,
-                            availableCalendars = availableCalendars,
-                            isLandscape = true,
-                            nextAlarm = nextAlarm,
-                            timers = timers,
-                            stopwatches = stopwatches,
-                            weatherState = weatherState,
-                            isWallpaperDark = wallpaperDarkIcons,
-                            expanded = eventListShown,
-                            pinModeActive = pinModeActive,
-                            onExpandedChange = { if (!pinModeActive) isGlanceExpanded = it },
-                            onLongClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                dropDownOffset = atAGlanceSectionPos + Offset(100f, 100f)
-                                showAtAGlanceMenu = true
-                            },
-                            modifier = Modifier.fillMaxHeight()
-                        )
+                        // At a Glance itself, filling the whole pane.
+                       Box(modifier = Modifier.fillMaxSize()) {
+                            AtAGlance(
+                                currentTime = currentTime,
+                                currentDate = currentDate,
+                                showClock = showClock,
+                                clockSizeScale = clockSizeScale,
+                                clockFont = clockFont,
+                                calendarEvents = calendarEvents,
+                                availableCalendars = availableCalendars,
+                                isLandscape = true,
+                                nextAlarm = nextAlarm,
+                                timers = timers,
+                                stopwatches = stopwatches,
+                                weatherState = weatherState,
+                                isWallpaperDark = wallpaperDarkIcons,
+                                expanded = eventListShown,
+                                pinModeActive = pinModeActive,
+                                onExpandedChange = { if (!pinModeActive) isGlanceExpanded = it },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    dropDownOffset = atAGlanceSectionPos + Offset(100f, 100f)
+                                    showAtAGlanceMenu = true
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                       if (pinModeActive || eventListShown) {
+                           val buttonSizePx = with(density) { ExtraBigSpacing.toPx() }
+                            val targetY = if (atAGlanceSectionPos != Offset.Zero) {
+                                landscapeTabStripCenterYRoot - atAGlanceSectionPos.y - (buttonSizePx / 2)
+                            } else {
+                                0f
+                            }
+                            val targetX = atAGlanceSectionWidth - buttonSizePx
+
+                            val pinButtonAlpha = if (pinModeActive || glanceKeepsNotifications) 1f else {
+                                ((glanceExpandProgress - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                            }
+                            PinEventListButton(
+                                pinned = pinModeActive,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onTogglePinEventList()
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) }
+                                    .graphicsLayer { alpha = pinButtonAlpha }
+                            )
+                        }
                     }
                 }
 
-                // Right Side: Notifications and Tabs
-                //
-                // Same blackout as the portrait column: in the side-by-side layout the event list
-                // never takes the column over, so without this the notification summary stayed on
-                // screen (at full opacity) even with the pin enabled.
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .graphicsLayer { alpha = if (pinnedBlackout) 0f else 1f }
                         .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMedium))
                 ) {
                     NotificationContent(
@@ -816,7 +796,11 @@ fun NotificationPage(
                         visible = notificationCount > 0,
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut(animationSpec = tween(150)) +
-                                shrinkVertically(animationSpec = tween(durationMillis = 200, delayMillis = 150))
+                                shrinkVertically(animationSpec = tween(durationMillis = 200, delayMillis = 150)),
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            val b = coords.boundsInRoot()
+                            landscapeTabStripCenterYRoot = (b.top + b.bottom) / 2f
+                        }
                     ) {
                         NotificationTabs(
                             sortedAppPackages = effectiveTabs,
@@ -840,32 +824,21 @@ fun NotificationPage(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    // Reserve the dock area once for the whole column so both weighted children
-                    // (At a Glance and the notifications/tabs) always end above the dock pill,
-                    // regardless of how the weights are split.
                     .padding(bottom = dockAreaHeight),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // At a Glance section — sits above the list, so it lifts with it. It is a Box
-                // so the pin button can sit at its bottom-right corner: pinned to the bottom of
-                // the event list while expanded, and between At a Glance and the notifications
-                // list otherwise (the section's own bottom edge).
                 if (!hideAtAGlance) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            // One continuous weight driven by the single animated expansion value, so
-                            // every state (default, expanded, pinned) morphs smoothly into the next
-                            // instead of switching between hard-coded weights.
                             .weight(atAGlanceWeight)
-                            // Draw (and hit-test) this section above the notifications column so the
-                            // pin button, which overhangs into that column, stays tappable.
                             .zIndex(1f)
                             .then(wholeScreenOffset)
                             .padding(horizontal = ExtraLargerPadding)
                             .padding(top = LargestPadding)
                             .onGloballyPositioned { atAGlanceSectionPos = it.positionInRoot() }
                     ) {
+                        var lastTapAt by remember { mutableLongStateOf(0L) }
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -877,7 +850,18 @@ fun NotificationPage(
                                         dropDownOffset = atAGlanceSectionPos + Offset(100f, 100f)
                                         showAtAGlanceMenu = true
                                     },
-                                    onClick = {}
+                                    onClick = {
+                                        if (eventListShown && selectedPackage == null) {
+                                            val now = SystemClock.elapsedRealtime()
+                                            if (now - lastTapAt <= DOUBLE_TAP_TIMEOUT_MS) {
+                                                lastTapAt = 0L
+                                                XenonAccessibilityService
+                                                    .lockScreenOrRequestAccess(context)
+                                            } else {
+                                                lastTapAt = now
+                                            }
+                                        }
+                                    }
                                 ),
                             horizontalAlignment = Alignment.Start,
                             verticalArrangement = Arrangement.Top
@@ -898,7 +882,15 @@ fun NotificationPage(
                                 isWallpaperDark = wallpaperDarkIcons,
                                 expanded = eventListShown,
                                 pinModeActive = pinModeActive,
-                                onExpandedChange = { if (!pinModeActive) isGlanceExpanded = it },
+                                eventListState = portraitEventListState,
+                                onExpandedChange = { expanding ->
+                                    if (!pinModeActive) {
+                                        isGlanceExpanded = expanding
+                                        if (expanding && glanceHidesNotifications) {
+                                            selectedPackage = null
+                                        }
+                                    }
+                                },
                                 onLongClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     dropDownOffset = atAGlanceSectionPos + Offset(100f, 100f)
@@ -907,30 +899,8 @@ fun NotificationPage(
                             )
                         }
 
-                        // Pin toggle: shown while pinned (fullscreen or with a notification tab
-                        // open) and while the list is manually expanded, so it can be turned on
-                        // from the expanded event list and off again while pinned.
                         if (pinModeActive || eventListShown) {
-                            // The downward nudge exists to reach the tab strip: in the pinned
-                            // fullscreen the tabs are docked at the very bottom, further down than
-                            // this section's own edge, so the button has to ride out over them.
-                            //
-                            // It tracks the *animated* tab reserve so the button slides smoothly
-                            // in lock-step with the layout, but it is also gated on the tabs
-                            // actually being there. With no notifications the strip is not
-                            // composed, and previously the button still sagged into the empty
-                            // space below - so with zero notifications it now sits in exactly the
-                            // same spot as the unpinned/compact state.
-                            val tabsReserveFraction = if (notificationCount > 0) {
-                                ((fullscreenTabReserve - 0.0001f) / 0.1199f).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                            val pinButtonNudge = androidx.compose.ui.util.lerp((-12).dp.value, 32.dp.value, tabsReserveFraction).dp
-                            // While pinned the button is always fully visible. In the unpinned
-                            // state it fades in only very late in the expand animation, so it
-                            // appears once the event list has almost fully taken over.
-                            val pinButtonAlpha = if (pinModeActive) 1f else {
+                            val pinButtonAlpha = if (pinModeActive || glanceKeepsNotifications) 1f else {
                                 ((glanceExpandProgress - 0.85f) / 0.15f).coerceIn(0f, 1f)
                             }
                             PinEventListButton(
@@ -941,17 +911,13 @@ fun NotificationPage(
                                 },
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .offset(y = pinButtonNudge)
+                                    .offset(y = portraitPinButtonNudge)
                                     .graphicsLayer { alpha = pinButtonAlpha }
                             )
                         }
                     }
                 }
 
-                // The notification list and the tab strip move as one unit: the whole column is
-                // sized by the single animated [notifColumnWeight], the list fades out as it
-                // shrinks, and the tab strip stays docked at the bottom (no separate grow/shrink
-                // animation) so nothing ever looks like two disjoint pieces.
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -964,21 +930,6 @@ fun NotificationPage(
                             .fillMaxWidth()
                             .graphicsLayer { alpha = notificationContentAlpha }
                     ) {
-                        // Kept composed at 0 alpha while the pinned event list owns the page.
-                        //
-                        // Unmounting it here was tried and had to be reverted: with the content
-                        // gone, nothing in the composition observed [glanceExpandProgress], so its
-                        // 300ms tween was frozen while pinned and then ran to completion during
-                        // the first (janky, ~700ms) frame after a tab was tapped. The column
-                        // weight therefore snapped from 0.12 to 1.0 and the panel jumped
-                        // 271px -> 1680px in a single frame, leaving only AnimatedContent's own
-                        // size transform animating - the "grows from the top" that kept coming
-                        // back. Staying composed keeps the tween alive, so the panel grows from
-                        // the bottom like the default layout.
-                        //
-                        // The remaining size jump is handled where it originates: the
-                        // AnimatedContent inside [NotificationContent] no longer animates its
-                        // size at all (see the `using null` there).
                         if (!listHasNoRoom) {
                             NotificationContent(
                                 stateKey = stateKey,
@@ -1001,24 +952,12 @@ fun NotificationPage(
                                 overscrollConnection = hideKeyboardOnOverscroll,
                                 onDismissNotification = onDismissNotification,
                                 hazeState = if (blurSetting) hazeState else null,
+                                topContentReserve = portraitPinButtonTopReserve,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
                     }
 
-                    // The tab strip belongs to the normal notification layout. In a genuinely
-                    // unpinned, manually expanded fullscreen the list owns the whole column and the
-                    // strip has to go; during a pin toggle it stays put.
-                    //
-                    // The strip is always composed (never wrapped in an `if`): an `if` tied to
-                    // [unpinnedFullscreenNoTabs] - which is driven by the raw [isGlanceExpanded]
-                    // flag - dropped it on the very first frame, so its alpha never got to run and
-                    // the tabs blinked out instead of fading. The whole strip is instead driven by
-                    // the animated [glanceExpandProgress], which ramps across the same 300ms tween
-                    // as the column weights, so it dissolves in step with the layout.
-                    //
-                    // A pin toggle keeps the strip fully visible: only the unpinned manual expand
-                    // fades it, and the pin button that rides this edge stays put.
                     if (notificationCount > 0) {
                         NotificationTabs(
                             sortedAppPackages = effectiveTabs,
@@ -1034,8 +973,6 @@ fun NotificationPage(
                             onDeleteButtonBoundsChanged = { deleteButtonBounds.value = it },
                             modifier = wholeScreenOffset.then(
                                 Modifier.graphicsLayer {
-                                    // Folded into a single animated scalar rather than read as a raw
-                                    // boolean, so the strip keeps rendering while it fades out.
                                     alpha = tabStripAlpha
                                 }
                             )
@@ -1112,10 +1049,6 @@ fun NotificationPage(
     }
 }
 
-/**
- * The notification area shared by the landscape and portrait layouts. These branches used to be
- * written out twice, once per orientation, and differed only in the list state and label.
- */
 @Composable
 private fun NotificationContent(
     stateKey: String,
@@ -1137,9 +1070,8 @@ private fun NotificationContent(
     contentOffset: Modifier,
     overscrollConnection: NestedScrollConnection,
     onDismissNotification: (String) -> Unit,
-    // Shared with the rest of the launcher, handed to the summary/empty states so their vector
-    // glyphs survive being re-rasterised when the state swaps.
     hazeState: HazeState? = null,
+    topContentReserve: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1149,40 +1081,8 @@ private fun NotificationContent(
         transitionSpec = {
             (fadeIn(animationSpec = tween(150)) + scaleIn(initialScale = 0.98f, animationSpec = tween(150)))
                 .togetherWith(fadeOut(animationSpec = tween(80)))
-                // No size animation, on purpose.
-                //
-                // By default AnimatedContent animates its own height to the *union* of the
-                // outgoing and incoming content and clips to it. In this page that union is
-                // wildly asymmetric: while the pinned event list owns the page the panel is only
-                // a ~12% sliver, so the outgoing "summary" state measures that sliver, while the
-                // opened tab measures the full height. Growing from the top edge and clipping the
-                // list until the box catches up is exactly the "scales up from top to bottom"
-                // jump - and it only shows up when the tab holds less than a screenful, because a
-                // full list needs the whole height anyway.
-                //
-                // Passing `null` makes AnimatedContent take the incoming content's size straight
-                // away and removes the clip, so the crossfade happens at a constant size. The
-                // panel then simply appears at its final height and the content fades in "from
-                // the bottom" like it does on the default layout.
                 .using(null)
         },
-        // Pinned to the top on purpose.
-        //
-        // AnimatedContent sizes this container to the *union* of the outgoing and the incoming
-        // content (the default SizeTransform) and clips it. The notification box, however, has a
-        // completely different origin depending on the state: while the event list owns the page
-        // the column is parked at ~12% of the height, so the box starts near the bottom of the
-        // screen; as soon as a tab is opened the box starts directly below At a Glance instead.
-        //
-        // With the stock TopStart alignment the outgoing summary/empty state kept its old offset
-        // during the transition, so the container grew *downwards* to reach it and the incoming
-        // tab items - laid out from the top of the new, taller box - were revealed progressively:
-        // the "scales up from top to bottom" jump. Only visible when the opened tab has less than a
-        // screenful, because a full list needs the whole height anyway, which is already the size
-        // of the union.
-        //
-        // TopStart drops that vertical offset, so a size change can only ever push content down
-        // from a common origin and never translate it.
         contentAlignment = Alignment.TopStart,
         label = label,
         modifier = modifier
@@ -1206,7 +1106,7 @@ private fun NotificationContent(
             }
             targetState == "muted" || targetState == "permanent" -> {
                 val list = if (targetState == "muted") mutedNotifications else permanentNotifications
-                NotificationLazyList(listState, contentOffset, overscrollConnection) {
+                NotificationLazyList(listState, contentOffset, overscrollConnection, topContentReserve) {
                     itemsIndexed(list, key = { _, it -> it.key }) { index, notification ->
                         val appColor = rememberAppColor(appsByPackage[notification.packageName])
 
@@ -1239,7 +1139,7 @@ private fun NotificationContent(
                     map.values.toList()
                 }
 
-                NotificationLazyList(listState, contentOffset, overscrollConnection) {
+                NotificationLazyList(listState, contentOffset, overscrollConnection, topContentReserve) {
                     groupedByApp.forEachIndexed { groupIndex, notificationsInGroup ->
                         itemsIndexed(notificationsInGroup, key = { _, it -> it.key }) { indexInGroup, notification ->
                             val isFirst = indexInGroup == 0
@@ -1277,7 +1177,7 @@ private fun NotificationContent(
                     groupedNotifications[pkg]?.reversed() ?: emptyList()
                 }
 
-                NotificationLazyList(listState, contentOffset, overscrollConnection) {
+                NotificationLazyList(listState, contentOffset, overscrollConnection, topContentReserve) {
                     itemsIndexed(notificationsInGroup, key = { _, it -> it.key }) { index, notification ->
                         val offsetAbove = if (index > 0) offsets[notificationsInGroup[index - 1].key] ?: 0f else 0f
                         val offsetBelow = if (index < notificationsInGroup.size - 1) offsets[notificationsInGroup[index + 1].key] ?: 0f else 0f
@@ -1307,39 +1207,25 @@ private fun NotificationContent(
 @Composable
 private fun NotificationLazyList(
     listState: LazyListState,
-    contentOffset: Modifier,
+    modifier: Modifier,
     overscrollConnection: NestedScrollConnection,
+    topReserve: Dp = 0.dp,
     content: LazyListScope.() -> Unit
 ) {
-    // A short list sits at the BOTTOM of the content box; a long one fills it and scrolls.
-    //
-    // `verticalArrangement = Arrangement.spacedBy(..., Alignment.Bottom)` on a LazyColumn does
-    // nothing for the alignment part: LazyListMeasure only calls `density.arrange()` in its
-    // `hasSpareSpace` branch, and that branch is unreachable because the scroll-back at
-    // LazyListMeasure.kt:250-273 always tops the offset up to the full viewport. Items are always
-    // positioned by top-down accumulation, so leftover space due to a short list all ends up
-    // BELOW the items.
-    //
-    // That is invisible on the default layout - the panel is full height from the first frame, so
-    // top-anchored items are simply already in their final place and just fade in - but it is
-    // exactly what makes a pinned fullscreen -> tab transition reveal the cards top-down while the
-    // panel grows.
-    //
-    // Wrapping in a bottom-aligned Column gives the list what it actually costs to be short: it
-    // measures to its content, parks at the bottom edge, and grows upward as the panel opens.
-    // A list taller than the viewport still measures to the viewport, so [weight] keeps it
-    // filling the box and scrolling exactly as before.
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .then(contentOffset),
+            .then(modifier),
         verticalArrangement = Arrangement.Bottom
     ) {
+        if (topReserve > 0.dp) {
+            Spacer(modifier = Modifier.height(topReserve / 2 + 4.dp))
+        }
+
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
-                // Fill when the content overflows, shrink to the content when it does not.
                 .weight(1f, fill = false)
                 .nestedScroll(overscrollConnection)
                 .verticalEdgeFade(LargestSpacing)
@@ -1381,18 +1267,6 @@ private fun Modifier.verticalEdgeFade(fade: Dp): Modifier = this
         )
     }
 
-/**
- * Keeps the glyph of the empty/summary states alive while this composable is unmounted.
- *
- * These two states are the only ones left that draw a *vector* (a Material icon) next to text.
- * Compose rasterises an ImageVector on first draw into a cache keyed on size only, so an unmount
- * means the next mount re-renders the glyph from the vector - i.e. the check/pin/bell icon would
- * pop in a frame after the text every time a tab is closed and the pinned event list comes back.
- *
- * Making the glyph a haze source stashes its pixels into [HazeState], which the library keeps
- * redrawing while the composable is gone. Purely additive from our side: the summarised
- * background is transparent, so nothing is tinted while the content is actually present.
- */
 private fun Modifier.retainGlyph(hazeState: HazeState?): Modifier =
     if (hazeState == null) this else this.hazeSource(hazeState)
 
@@ -1413,14 +1287,6 @@ private fun EmptyNotificationsState(
         2 -> stringResource(string.notification_message_up_to_date)
         else -> ""
     }
-
-    // fillMaxHeight, not fillMaxSize: this state owns the whole content box vertically, so
-    // centring here keeps it in the same spot no matter what size the panel currently is.
-    //
-    // [retainGlyph] is the one thing this composable needs help with: it is a vector, and Compose
-    // only rasterises an ImageVector on first draw into a cache keyed on size. While the pinned
-    // fullscreen is showing we unmount this whole composable (see the call site), so without the
-    // haze stash the glyph would be re-rendered a frame after the text on every tab close.
     Box(
         modifier = Modifier
             .fillMaxHeight()
@@ -1464,8 +1330,6 @@ private fun NotificationSummaryState(
     val allMuted = remember(notifications) {
         notifications.isNotEmpty() && notifications.all { it.isMuted }
     }
-    // Same reasoning as [EmptyNotificationsState]: centre in the content box, and keep the glyph
-    // alive through the unmount that happens while the pinned fullscreen is showing.
     Box(
         modifier = Modifier
             .fillMaxHeight()
@@ -1538,10 +1402,6 @@ fun Modifier.drawVerticalScrollbar(
     }
 }
 
-/**
- * Single-line text that scrolls only when it doesn't fit. The right edge fades whenever the text
- * overflows, the left edge only while it is moving, like the event titles.
- */
 @Composable
 private fun FadingMarqueeText(
     text: String,
@@ -1567,7 +1427,6 @@ private fun FadingMarqueeText(
     LaunchedEffect(text, textWidth, containerWidthPx, needsMarquee) {
         isScrolling = false
         if (!needsMarquee) return@LaunchedEffect
-        // Follows basicMarquee's cycle so the left fade only shows while the text moves
         val velocityPx = with(density) { BiggerSpacing.toPx() }
         val scrollDistance = textWidth + containerWidthPx / 3f
         val scrollDuration = (scrollDistance / velocityPx * 1000).toLong()
@@ -1630,12 +1489,11 @@ private enum class WeatherViewMode { NOW, TODAY }
 
 @Composable
 fun AtAGlance(
+    modifier: Modifier = Modifier,
     currentTime: String,
     currentDate: String,
     showClock: Boolean,
-    // Multiplier for the clock line. See [MIN_CLOCK_SIZE_SCALE].
     clockSizeScale: Float = 1f,
-    // Which of the two configured fonts the clock is drawn in.
     clockFont: ClockFont = ClockFont.MAIN,
     calendarEvents: List<CalendarEvent>,
     availableCalendars: List<CalendarInfo>,
@@ -1647,34 +1505,19 @@ fun AtAGlance(
     isWallpaperDark: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     expanded: Boolean = false,
-    // When the event list is pinned, tapping an event opens it directly instead of jumping the
-    // compact pager, so the page never falls back to the default At a Glance view.
     pinModeActive: Boolean = false,
+    eventListState: LazyListState = rememberLazyListState(),
     onExpandedChange: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     val baseColor = if (isWallpaperDark) Color.Black else Color.White
-    // Only the clock itself follows the size setting. The date, the timers and the event text all
-    // keep their stock sizes, so a large clock never drags the rest of the layout along with it.
     val clockScale = sanitizeClockSizeScale(clockSizeScale)
     val dateFontSize = if (isLandscape) 18.sp else 16.sp
-    // Reserved height for the clock/date line, so a scaled-up clock grows upward instead of making
-    // the row taller and stretching the gap to the events below.
-    //
-    // This must match what the row measured BEFORE the clock could be scaled, or the line itself
-    // gets taller and the gap grows even at 100%. A 16sp text box is ~19-20dp, so this is the font
-    // size with no extra multiplier - the 1.5x slack that was here before made the row ~24dp and
-    // added spacing on its own.
+
     val dateLineHeight = with(LocalDensity.current) { dateFontSize.toDp() }
     val eventTitleFontSize = if (isLandscape) 32.sp else 24.sp
     val subtitleFontSize = if (isLandscape) 16.sp else 14.sp
     val spacing = if (isLandscape) MediumSpacing else SmallSpacing
-    // A fixed height for the event carousel, deliberately independent of the clock size.
-    //
-    // The Column above stacks the clock row and the carousel, so a taller clock already pushes the
-    // carousel down by exactly the right amount on its own. Growing this value too would count the
-    // clock's growth twice: once as real layout, once as extra carousel height - which is what put
-    // a large empty band between the clock and the events.
+
     val pageHeight = if (isLandscape) 80.dp else 60.dp
 
     val pagerState = rememberPagerState { calendarEvents.size + 1 }
@@ -1729,18 +1572,12 @@ fun AtAGlance(
         }
     }
 
-    // Compact centres the clock/date row inside the section; expanded pins it to the top. Those
-    // two layouts used to swap in a single frame, which made the row teleport the moment the list
-    // took over. Everything below is one top-aligned, full-height column instead, and a single
-    // animated spacer lifts the row so it slides between the two positions instead of jumping.
     val expandProgress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = tween(durationMillis = 300),
         label = "glanceRowLift"
     )
-    // Measured, not hard-coded, so a scaled clock or a different date format is accounted for.
-    // Seeded with the expected sizes so the first frame lands in the right place rather than being
-    // nudged a frame later.
+
     val density = LocalDensity.current
     var clockRowHeightPx by remember(density) {
         mutableIntStateOf(with(density) { dateLineHeight.toPx().roundToInt() })
@@ -1748,43 +1585,41 @@ fun AtAGlance(
     var compactContentHeightPx by remember(density) {
         mutableIntStateOf(with(density) { pageHeight.toPx().roundToInt() })
     }
-    // The *settled, collapsed* height of the section. The section itself grows during a transition,
-    // so deriving the lift from the live height made the row drift down first and then snap up: a
-    // growing height times a shrinking lift is not a monotonic curve. Sampling only while the lift
-    // is at rest keeps this constant, so the row travels in one clean direction.
     var collapsedHeightPx by remember(density) { mutableIntStateOf(0) }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxHeight()
-            // Swiping pages the compact pager; the expanded list scrolls on its own
-            .pointerInput(calendarEvents.size + 1, expanded) {
-                if (expanded || calendarEvents.size + 1 <= 1) return@pointerInput
-                detectVerticalDragGestures(
-                    onDragStart = {
-                        totalDrag = 0f
-                        dragTriggered = false
-                    },
-                    onVerticalDrag = { _, dragAmount ->
-                        if (dragTriggered) return@detectVerticalDragGestures
-                        totalDrag += dragAmount
-                        if (abs(totalDrag) > swipeThreshold) {
-                            dragTriggered = true
-                            scope.launch {
-                                if (totalDrag < 0 && pagerState.currentPage < calendarEvents.size) {
-                                    pagerState.animateScrollToPage(pagerState.currentPage + 1)
-                                } else if (totalDrag > 0 && pagerState.currentPage > 0) {
-                                    pagerState.animateScrollToPage(pagerState.currentPage - 1)
+            .then(
+                if (expanded || calendarEvents.size + 1 <= 1) {
+                    Modifier
+                } else {
+                    Modifier.pointerInput(calendarEvents.size + 1) {
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                totalDrag = 0f
+                                dragTriggered = false
+                            },
+                            onVerticalDrag = { _, dragAmount ->
+                                if (dragTriggered) return@detectVerticalDragGestures
+                                totalDrag += dragAmount
+                                if (abs(totalDrag) > swipeThreshold) {
+                                    dragTriggered = true
+                                    scope.launch {
+                                        if (totalDrag < 0 && pagerState.currentPage < calendarEvents.size) {
+                                            pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                                        } else if (totalDrag > 0 && pagerState.currentPage > 0) {
+                                            pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                                        }
+                                    }
                                 }
                             }
-                        }
+                        )
                     }
-                )
-            },
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
-        // Track the collapsed height only while nothing is moving (see [collapsedHeightPx]). Once
-        // the run finishes the container has settled too, so this self-corrects to the exact value.
         val currentHeightPx = with(density) { maxHeight.roundToPx() }
         SideEffect {
             if (!expanded && expandProgress == 0f && collapsedHeightPx != currentHeightPx) {
@@ -1792,9 +1627,6 @@ fun AtAGlance(
             }
         }
 
-        // The compact layout centres the whole group, so the space it would have above it is
-        // exactly the distance the lift has to fade out to reach the expanded, top-aligned spot.
-        // Falls back to the live height for the single frame before the first sample lands.
         val settledHeight = with(density) {
             (if (collapsedHeightPx != 0) collapsedHeightPx else currentHeightPx).toDp()
         }
@@ -1804,7 +1636,6 @@ fun AtAGlance(
             .coerceAtLeast(0.dp)
         val rowLift = restingLift * (1f - expandProgress)
 
-        // The "Old Style" layout: Stationary Column with Date row and a compact Pager
         Column(modifier = Modifier.fillMaxHeight()) {
             if (rowLift > 0.dp) {
                 Spacer(modifier = Modifier.height(rowLift))
@@ -1821,14 +1652,6 @@ fun AtAGlance(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     if (showClock) {
-                        // The clock, the separator and the date all align on one BASELINE.
-                        //
-                        // Baseline, not Bottom: a text box carries descender padding that scales
-                        // with the font, so aligning bottom edges leaves a big clock sitting above
-                        // the date even with flush boxes.
-                        //
-                        // The clock is the tallest child; the row's height is pinned separately
-                        // (see the Column's spacing below) so it cannot push the events down.
                         Text(
                             text = currentTime,
                             fontSize = dateFontSize * clockScale,
@@ -1840,8 +1663,6 @@ fun AtAGlance(
                             modifier = Modifier.alignByBaseline()
                         )
                         Text(
-                            // The separator belongs to the date, not the clock: it keeps the
-                            // date's size and colour, so it never balloons with the clock.
                             text = " · ",
                             fontSize = dateFontSize,
                             fontWeight = FontWeight.Medium,
@@ -1877,9 +1698,6 @@ fun AtAGlance(
                     fadeIn(animationSpec = tween(250)) togetherWith fadeOut(animationSpec = tween(150))
                 },
                 label = "glanceContent",
-                // The list takes whatever the row leaves; the compact pager keeps its own size.
-                // Either way the row above is positioned by the animated spacer, so the pager/list
-                // swap below it can never move the clock.
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (expanded) Modifier.weight(1f) else Modifier)
@@ -1898,7 +1716,8 @@ fun AtAGlance(
                             scope.launch { pagerState.scrollToPage(page) }
                             onExpandedChange(false)
                         },
-                        openEventsDirectly = pinModeActive
+                        openEventsDirectly = pinModeActive,
+                        listState = eventListState
                     )
                 } else {
                     if (calendarEvents.isEmpty()) {
@@ -1920,7 +1739,6 @@ fun AtAGlance(
                                 .fillMaxWidth()
                                 .onSizeChanged { compactContentHeightPx = it.height }
                         ) {
-                            // This is the visible pager, using the same state but fixed height
                             VerticalPager(
                                 state = pagerState,
                                 userScrollEnabled = false,
@@ -2036,7 +1854,6 @@ fun AtAGlance(
                                                         val intent = Intent(Intent.ACTION_VIEW).setData(uri)
                                                         context.startActivity(intent)
                                                     } catch (_: Exception) {
-                                                        // Fallback to opening calendar at specific time
                                                         val builder = CalendarContract.CONTENT_URI.buildUpon()
                                                             .appendPath("time")
                                                         ContentUris.appendId(builder, event.startTime)
@@ -2120,10 +1937,6 @@ fun AtAGlance(
                                                 }
                                             }
                                     )
-
-                                    // The counter is the pull-page handle: a short press expands the
-                                    // list, while a long press keeps working as before. The arrows
-                                    // keep their own tap = scroll one page behaviour.
                                     Box(
                                         modifier = Modifier.combinedClickable(
                                             interactionSource = remember { MutableInteractionSource() },
@@ -2194,6 +2007,7 @@ private data class CachedTabInfo(
 
 @Composable
 fun NotificationTabs(
+    modifier: Modifier = Modifier,
     sortedAppPackages: List<String>,
     groupedNotifications: Map<String, List<LauncherNotification>>,
     mutedNotifications: List<LauncherNotification> = emptyList(),
@@ -2204,8 +2018,7 @@ fun NotificationTabs(
     onDismissAllNotifications: () -> Unit,
     onPackageSelected: (String?) -> Unit,
     deleteButtonBounds: State<Rect>,
-    onDeleteButtonBoundsChanged: (Rect) -> Unit,
-    modifier: Modifier = Modifier
+    onDeleteButtonBoundsChanged: (Rect) -> Unit
 ) {
     BoxWithConstraints(
         modifier = modifier
@@ -2240,10 +2053,6 @@ fun NotificationTabs(
 
         var displayedPackages by remember { mutableStateOf(sortedAppPackages) }
         val leavingPackages = remember { mutableStateMapOf<String, Boolean>() }
-        // Plain map, not snapshot state. It was written during composition on every pass with a
-        // fresh CachedTabInfo instance, which counted as a change and invalidated the tab strip
-        // that reads it, causing extra recompositions. It is only a fallback for tabs that are
-        // leaving, and the change that makes a tab leave already recomposes this scope.
         val cachedTabInfo = remember { HashMap<String, CachedTabInfo>() }
 
         LaunchedEffect(sortedAppPackages) {
@@ -2269,7 +2078,6 @@ fun NotificationTabs(
                     continue
                 }
                 val insertAt = if (pkg in special) {
-                    // Keep special tabs after all normal tabs and in their fixed order
                     val order = special.indexOf(pkg)
                     newDisplayed.indexOfFirst { it in special && special.indexOf(it) > order }
                         .takeIf { it >= 0 } ?: newDisplayed.size
@@ -2507,7 +2315,7 @@ fun NotificationTabs(
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .height(ExtraBigSpacing)
+                    .height(NotificationTabStripHeight)
                     .width(animatedItemWidth)
                     .onGloballyPositioned { onDeleteButtonBoundsChanged(it.boundsInRoot()) }
                     .clip(RoundedCornerShape(deleteCornerRadius))
@@ -2584,26 +2392,15 @@ private fun eventTimeText(
     }
 }
 
-/**
- * A small round toggle in the bottom-right corner that pins the At a Glance event list.
- *
- * M3 filled / tonal fill pair: solid `primary` when pinned, opaque `secondaryContainer` when
- * not, so the state reads at a glance against any wallpaper.
- */
 @Composable
 private fun PinEventListButton(
     pinned: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // pinned   = filled  -> primary / onPrimary
-    // unpinned = tonal   -> secondaryContainer / onSecondaryContainer
-    //
-    // Both fills are fully opaque (no alpha on the container), so the untoggled state never
-    // depends on what the wallpaper happens to be behind it.
     val colorScheme = MaterialTheme.colorScheme
-    val fillColor = if (pinned) colorScheme.primary else colorScheme.primaryContainer
-    val contentColor = if (pinned) colorScheme.onPrimary else colorScheme.onPrimaryContainer
+    val fillColor = if (pinned) colorScheme.primary else colorScheme.surface
+    val contentColor = if (pinned) colorScheme.onPrimary else colorScheme.onSurface
 
     Box(
         contentAlignment = Alignment.Center,
@@ -2629,10 +2426,6 @@ private fun PinEventListButton(
     }
 }
 
-/**
- * Opens the system calendar at [event]. Falls back to the calendar's time view (which jumps to
- * the event's start) when no deep link is available for the event itself.
- */
 private fun openCalendarEvent(context: android.content.Context, event: CalendarEvent) {
     try {
         val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
@@ -2645,19 +2438,12 @@ private fun openCalendarEvent(context: android.content.Context, event: CalendarE
             val intent = Intent(Intent.ACTION_VIEW).setData(builder.build())
             context.startActivity(intent)
         } catch (_: Exception) {
-            // Nothing to open the calendar with; ignore.
         }
     }
 }
-
-/**
- * At a Glance, expanded: the weather on top and every event below it in a scrolling list.
- * Tapping a row either jumps the pager to that page (default layout) or, when
- * [openEventsDirectly] is set, opens the calendar event straight away - which is what the pinned
- * event list does so tapping an event never falls back to At a Glance.
- */
 @Composable
 private fun GlanceEventList(
+    modifier: Modifier = Modifier,
     calendarEvents: List<CalendarEvent>,
     availableCalendars: List<CalendarInfo>,
     weatherState: WeatherState,
@@ -2668,14 +2454,22 @@ private fun GlanceEventList(
     subtitleFontSize: TextUnit,
     onPick: (page: Int) -> Unit,
     openEventsDirectly: Boolean = false,
-    modifier: Modifier = Modifier
+    listState: LazyListState = rememberLazyListState()
 ) {
     val todayLabel = stringResource(string.today)
     val tomorrowLabel = stringResource(string.tomorrow)
     val allDayLabel = stringResource(string.all_day)
     val context = LocalContext.current
+    val listCanScroll by remember {
+        derivedStateOf {
+            listState.layoutInfo.visibleItemsInfo.isNotEmpty() &&
+                    (listState.canScrollForward || listState.canScrollBackward)
+        }
+    }
 
     LazyColumn(
+        state = listState,
+        userScrollEnabled = listCanScroll,
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(LargeMediumSpacing),
         contentPadding = PaddingValues(vertical = SmallPadding)
