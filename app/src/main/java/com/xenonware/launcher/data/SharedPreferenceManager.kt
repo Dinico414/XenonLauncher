@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import com.xenonware.launcher.model.AppOverride
 import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
+import com.xenonware.launcher.util.DEFAULT_DOCK_SIZE_SCALE
 import com.xenonware.launcher.util.quantizeClockSizeScale
 import com.xenonware.launcher.util.quantizeDockMaxWidth
 import com.xenonware.launcher.util.quantizeDockSizeScale
@@ -242,7 +243,7 @@ class SharedPreferenceManager(context: Context) {
      * leave the slider sitting between two stops.
      */
     var dockSizeScale: Float
-        get() = quantizeDockSizeScale(prefs.getFloat("dock_size_scale", 1f))
+        get() = quantizeDockSizeScale(prefs.getFloat("dock_size_scale", DEFAULT_DOCK_SIZE_SCALE))
         set(value) = prefs.edit { putFloat("dock_size_scale", quantizeDockSizeScale(value)) }
 
     /**

@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -102,7 +103,7 @@ import com.xenonware.launcher.model.FabAction
 import com.xenonware.launcher.notification.LauncherNotification
 import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
-import com.xenonware.launcher.util.dockMaxWidthDp
+import com.xenonware.launcher.util.dockWidthCapDp
 import com.xenonware.launcher.util.sanitizeDockSizeScale
 import com.xenonware.launcher.util.scaledByDock
 import dev.chrisbanes.haze.HazeState
@@ -134,21 +135,24 @@ internal fun rememberDockDimensions(
     dockSizeScale: Float = 1f,
     dockMaxWidth: Int = DEFAULT_DOCK_MAX_WIDTH,
 ): DockDimensions {
-    // dockSizeScale is intentionally not applied here: scaling happens via the local density that
-    // DockPill provides, so applying it again would double-scale the pill.
     // True window width in px -> dp; screenWidthDp lags multi-window/foldable resizes.
-    val density = LocalDensity.current
+    val baseDensity = LocalDensity.current
     val windowInfo = LocalWindowInfo.current
-    val screenWidth = with(density) { windowInfo.containerSize.width.toDp() }
+    val screenWidth = with(baseDensity) { windowInfo.containerSize.width.toDp() }
 
     // These are the *unscaled* stock dimensions. DockPill both provides a scaled LocalDensity AND
     // consumes these values inside it, so the scale is applied exactly once when they are resolved.
-    return remember(dockMaxWidth, screenWidth) {
+    //
+    // `maxWidth` is resolved in **dock dp**, not screen dp: the pill is rendered with a Density
+    // scaled by the size preference, so a 400dp screen offers 500 dock dp at 80%. Clamping the
+    // user's cap against the screen width first (in screen dp) made the cap a no-op on phones,
+    // because a 400dp-wide screen can never be wider than the 320dp minimum.
+    return remember(dockSizeScale, dockMaxWidth, screenWidth) {
         DockDimensions(
             height = DockHeight,
             fabSize = DockFabSize,
             collapsedSectionWidth = DockCollapsedSectionWidth,
-            maxWidth = screenWidth.coerceAtMost(dockMaxWidthDp(dockMaxWidth)),
+            maxWidth = dockWidthCapDp(screenWidth, dockSizeScale, dockMaxWidth),
         )
     }
 }
@@ -377,9 +381,10 @@ fun DockPill(
     ) {
         Row(
             modifier = modifier
-                // Screen-space width cap, applied as a raw pixel constraint so the dock scale
-                // does not shrink the pill's own width.
-                .width(with(baseDensity) { dockDimensions.maxWidth })
+                // Width cap, expressed in dock dp so it is measured against the scaled density
+                // below. Bounded by the incoming constraints, which are the *screen* width, so the
+                // pill can never grow past the window no matter how the scale changes.
+                .widthIn(max = dockDimensions.maxWidth)
                 .padding(bottom = bottomPadding, start = LargestPadding, end = LargestPadding)
                 .then(numberKeyModifier)
                 .pointerInput(isAppDrawerVisible, onFabClick) {

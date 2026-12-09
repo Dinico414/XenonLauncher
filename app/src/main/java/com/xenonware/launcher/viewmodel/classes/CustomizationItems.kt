@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -95,6 +97,8 @@ import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
 import com.xenonware.launcher.util.CLOCK_SIZE_SLIDER_STEPS
 import com.xenonware.launcher.util.ClockFont
+import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
+import com.xenonware.launcher.util.DEFAULT_DOCK_SIZE_PERCENT
 import com.xenonware.launcher.util.DOCK_MAX_WIDTH_SLIDER_STEPS
 import com.xenonware.launcher.util.DOCK_SIZE_SLIDER_STEPS
 import com.xenonware.launcher.util.MAX_CLOCK_SIZE_SCALE
@@ -1647,6 +1651,35 @@ fun CustomizationItems(
 }
 
 /**
+ * The recessed card the dock sliders sit in, matching the standalone option cards used elsewhere in
+ * the dock group (for example "Only in landscape").
+ *
+ * Deliberately not clickable: this only groups controls, so a click handler would swallow touches
+ * aimed at the sliders. The outer spacing belongs to the parent `Column`, so the card lines up with
+ * the tile's own content inset.
+ */
+@Composable
+private fun DockSliderContainer(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(ExtraLargeCornerRadius))
+            .background(
+                MaterialTheme.colorScheme.surfaceContainerLowest.copy(
+                    alpha = if (LocalIsDarkTheme.current) 0.5f else 1f
+                )
+            )
+            .padding(LargeMediumPadding),
+        verticalArrangement = Arrangement.spacedBy(MediumSpacer)
+    ) {
+        content()
+    }
+}
+
+/**
  * Slider tile for the dock dimensions: the overall size of the pill/action button and the cap on
  * how wide the dock may grow.
  *
@@ -1690,123 +1723,159 @@ private fun DockSizeTile(
         subContextFont = subContextFont,
         enableRipple = false,
         contextContent = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(SmallSpacer)
+            // One card holding both sliders, separated by a divider so they still read as two
+            // distinct controls instead of one ambiguous block.
+            DockSliderContainer(
+                modifier = Modifier.padding(
+                    start = LargestPadding,
+                    end = LargestPadding,
+                    bottom = LargestPadding
+                )
             ) {
                 // --- Overall size ---
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(SmallSpacer)
                 ) {
-                    Text(
-                        text = stringResource(string.dock_size),
-                        color = subtitleColor,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = mainContextFont
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "${dockSizePercent(dockSizeScale)}%",
-                        color = contentColor,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = mainContextFont,
-                            fontWeight = FontWeight.Bold
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(string.dock_size),
+                            color = subtitleColor,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = mainContextFont
+                            ),
+                            modifier = Modifier.weight(1f)
                         )
+                        // Flag the stock value so the user can tell it apart from a deliberate pick.
+                        val isDefaultSize =
+                            dockSizePercent(dockSizeScale) == DEFAULT_DOCK_SIZE_PERCENT
+                        Text(
+                            text = if (isDefaultSize) {
+                                stringResource(
+                                    string.dock_size_value_default,
+                                    dockSizePercent(dockSizeScale)
+                                )
+                            } else {
+                                stringResource(
+                                    string.dock_size_value,
+                                    dockSizePercent(dockSizeScale)
+                                )
+                            },
+                            color = if (isDefaultSize) subtitleColor else contentColor,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = mainContextFont,
+                                fontWeight = if (isDefaultSize) FontWeight.Normal else FontWeight.Bold
+                            )
+                        )
+                    }
+
+                    var lastSizeTick by remember {
+                        mutableIntStateOf(dockSizePercent(dockSizeScale))
+                    }
+                    @Suppress("DEPRECATION")
+                    Slider(
+                        value = dockSizeScale,
+                        onValueChange = { raw ->
+                            onDockSizeScaleChange(raw)
+                            val percent = dockSizePercent(raw)
+                            if (percent != lastSizeTick) {
+                                lastSizeTick = percent
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        valueRange = MIN_DOCK_SIZE_SCALE..MAX_DOCK_SIZE_SCALE,
+                        steps = DOCK_SIZE_SLIDER_STEPS,
+                        modifier = Modifier.fillMaxWidth()
                     )
+
+                    // The slider's own endpoints, so the available range is obvious.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "$MIN_DOCK_SIZE_PERCENT%",
+                            color = subtitleColor,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = valueFont)
+                        )
+                        Text(
+                            text = "$MAX_DOCK_SIZE_PERCENT%",
+                            color = subtitleColor,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = valueFont)
+                        )
+                    }
                 }
 
-                var lastSizeTick by remember { mutableIntStateOf(dockSizePercent(dockSizeScale)) }
-                @Suppress("DEPRECATION")
-                Slider(
-                    value = dockSizeScale,
-                    onValueChange = { raw ->
-                        onDockSizeScaleChange(raw)
-                        val percent = dockSizePercent(raw)
-                        if (percent != lastSizeTick) {
-                            lastSizeTick = percent
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    },
-                    valueRange = MIN_DOCK_SIZE_SCALE..MAX_DOCK_SIZE_SCALE,
-                    steps = DOCK_SIZE_SLIDER_STEPS,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // The slider's own endpoints, so the available range is obvious.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "$MIN_DOCK_SIZE_PERCENT%",
-                        color = subtitleColor,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = valueFont)
-                    )
-                    Text(
-                        text = "$MAX_DOCK_SIZE_PERCENT%",
-                        color = subtitleColor,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = valueFont)
-                    )
-                }
-
-                Spacer(Modifier.height(SmallSpacer))
+                HorizontalDivider(color = subtitleColor.copy(alpha = 0.2f))
 
                 // --- Maximum width ---
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(SmallSpacer)
                 ) {
-                    Text(
-                        text = stringResource(string.dock_max_width),
-                        color = subtitleColor,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = mainContextFont
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = stringResource(string.dock_width_value, dockMaxWidth),
-                        color = contentColor,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = mainContextFont,
-                            fontWeight = FontWeight.Bold
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(string.dock_max_width),
+                            color = subtitleColor,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = mainContextFont
+                            ),
+                            modifier = Modifier.weight(1f)
                         )
-                    )
-                }
+                        // Flag the stock value so the user can tell it apart from a deliberate pick.
+                        val isDefaultWidth = dockMaxWidth == DEFAULT_DOCK_MAX_WIDTH
+                        Text(
+                            text = if (isDefaultWidth) {
+                                stringResource(string.dock_width_value_default, dockMaxWidth)
+                            } else {
+                                stringResource(string.dock_width_value, dockMaxWidth)
+                            },
+                            color = if (isDefaultWidth) subtitleColor else contentColor,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = mainContextFont,
+                                fontWeight = if (isDefaultWidth) FontWeight.Normal else FontWeight.Bold
+                            )
+                        )
+                    }
 
-                var lastWidthTick by remember { mutableIntStateOf(dockMaxWidth) }
-                @Suppress("DEPRECATION")
-                Slider(
-                    value = dockMaxWidth.toFloat(),
-                    onValueChange = { raw ->
-                        val width = raw.roundToInt()
-                        onDockMaxWidthChange(width)
-                        if (width != lastWidthTick) {
-                            lastWidthTick = width
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    },
-                    valueRange = MIN_DOCK_MAX_WIDTH.toFloat()..MAX_DOCK_MAX_WIDTH.toFloat(),
-                    steps = DOCK_MAX_WIDTH_SLIDER_STEPS,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    var lastWidthTick by remember { mutableIntStateOf(dockMaxWidth) }
+                    @Suppress("DEPRECATION")
+                    Slider(
+                        value = dockMaxWidth.toFloat(),
+                        onValueChange = { raw ->
+                            val width = raw.roundToInt()
+                            onDockMaxWidthChange(width)
+                            if (width != lastWidthTick) {
+                                lastWidthTick = width
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        valueRange = MIN_DOCK_MAX_WIDTH.toFloat()..MAX_DOCK_MAX_WIDTH.toFloat(),
+                        steps = DOCK_MAX_WIDTH_SLIDER_STEPS,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(string.dock_width_value, MIN_DOCK_MAX_WIDTH),
-                        color = subtitleColor,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = valueFont)
-                    )
-                    Text(
-                        text = stringResource(string.dock_width_value, MAX_DOCK_MAX_WIDTH),
-                        color = subtitleColor,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = valueFont)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(string.dock_width_value, MIN_DOCK_MAX_WIDTH),
+                            color = subtitleColor,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = valueFont)
+                        )
+                        Text(
+                            text = stringResource(string.dock_width_value, MAX_DOCK_MAX_WIDTH),
+                            color = subtitleColor,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = valueFont)
+                        )
+                    }
                 }
             }
         }

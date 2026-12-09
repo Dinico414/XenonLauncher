@@ -32,6 +32,16 @@ const val MIN_DOCK_SIZE_SCALE = MIN_DOCK_SIZE_PERCENT / 100f
 const val MAX_DOCK_SIZE_SCALE = MAX_DOCK_SIZE_PERCENT / 100f
 
 /**
+ * The stock dock size, which the settings tile labels as "(default)".
+ *
+ * This is what the preference getter falls back to and what the tile compares against, kept as one
+ * constant so the two can never disagree. It is a multiple of [DOCK_SIZE_STEP_PERCENT] and inside
+ * the range by construction, so a stored default always lands exactly on a slider stop.
+ */
+const val DEFAULT_DOCK_SIZE_PERCENT = 100
+const val DEFAULT_DOCK_SIZE_SCALE = DEFAULT_DOCK_SIZE_PERCENT / 100f
+
+/**
  * Bounds for the maximum dock width, in dp, shared by the preference getter, the settings slider and
  * the rendering code.
  *
@@ -99,3 +109,25 @@ fun Dp.scaledByDock(scale: Float): Dp = this * sanitizeDockSizeScale(scale)
 
 /** The dock's maximum width in dp, after applying the user's cap. */
 fun dockMaxWidthDp(width: Int): Dp = sanitizeDockMaxWidth(width).dp
+
+/**
+ * How much room the dock has, expressed in **dock dp** rather than screen dp.
+ *
+ * The dock renders inside a `Density` scaled by the size preference, so a screen that is 400dp
+ * wide holds 400 screen dp but 500 dock dp at 80%. The physical footprint therefore stays the same
+ * while the content simply gets more (smaller) dp to lay out in. Returns screen dp unchanged when
+ * [scale] is 100%.
+ */
+fun availableDockWidthDp(windowWidthDp: Dp, scale: Float): Dp =
+    windowWidthDp / sanitizeDockSizeScale(scale)
+
+/**
+ * The width the dock is actually allowed to occupy, in dock dp: the user's cap clamped to the space
+ * available on screen.
+ *
+ * Both sides are in dock dp, which is what makes the max-width slider meaningful on a phone. With
+ * a 400dp screen at 80% the dock has 500 dock dp available, so caps between 400 and 500 still
+ * change the layout, and anything above 500 lets the pill fill the screen.
+ */
+fun dockWidthCapDp(windowWidthDp: Dp, scale: Float, dockMaxWidth: Int): Dp =
+    minOf(availableDockWidthDp(windowWidthDp, scale), dockMaxWidthDp(dockMaxWidth))
