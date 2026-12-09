@@ -92,8 +92,8 @@ import com.xenon.mylibrary.values.SmallerStroke
 import com.xenon.mylibrary.values.SmallestStroke
 import com.xenonware.launcher.R
 import com.xenonware.launcher.ui.res.Glancly
-import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.fitScale
+import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.rememberUsbDataTransfer
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -102,9 +102,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.time.Duration.Companion.milliseconds
 
-private val BatteryFontSize = 11.sp
-private val CounterFontSize = 10.sp
-private val CalendarFontSize = 10.5.sp
+// Stock sizes. The scaled density provided by DockPill scales these sp values for us.
+private const val BATTERY_FONT_SP = 11f
+private const val COUNTER_FONT_SP = 10f
+private const val CALENDAR_FONT_SP = 10.5f
 
 private const val CIRCLE_TEXT_FRACTION = 0.7f
 
@@ -582,8 +583,10 @@ private fun BatteryLabel(
     modifier: Modifier = Modifier
 ) {
     val measurer = rememberTextMeasurer()
+    // The scaled density provided by DockPill already scales this sp for us.
+    val batteryFontSize = BATTERY_FONT_SP.sp
     val style = TextStyle(
-        fontSize = BatteryFontSize,
+        fontSize = batteryFontSize,
         fontWeight = FontWeight.Bold,
         fontFamily = mainFontFamily
     )
@@ -591,17 +594,17 @@ private fun BatteryLabel(
     BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
         // A little off the edges so the digits never touch the pill's border
         val availablePx = constraints.maxWidth * 0.9f
-        val (text, fontSize) = remember(percent, style, availablePx) {
+        val (text, fontSize) = remember(percent, style, availablePx, batteryFontSize) {
             val withSign = "$percent%"
             val bare = percent.toString()
             val signedWidth = measurer
                 .measure(withSign, style, maxLines = 1, softWrap = false).size.width
             if (signedWidth <= availablePx) {
-                withSign to BatteryFontSize
+                withSign to batteryFontSize
             } else {
                 val bareWidth = measurer
                     .measure(bare, style, maxLines = 1, softWrap = false).size.width
-                bare to BatteryFontSize * fitScale(bareWidth.toFloat(), availablePx)
+                bare to batteryFontSize * fitScale(bareWidth.toFloat(), availablePx)
             }
         }
 
@@ -675,8 +678,9 @@ fun NotificationCounterBadge(
     val plusLabel = stringResource(R.string.notification_count_plus)
     val text = if (count > 99) plusLabel else count.toString()
     val measurer = rememberTextMeasurer()
+    val counterFontSize = COUNTER_FONT_SP.sp
     val style = TextStyle(
-        fontSize = CounterFontSize,
+        fontSize = counterFontSize,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
         fontFamily = mainFontFamily,
@@ -690,10 +694,10 @@ fun NotificationCounterBadge(
     ) {
         BoxWithConstraints(contentAlignment = Alignment.Center) {
             val availablePx = constraints.maxWidth * CIRCLE_TEXT_FRACTION
-            val fontSize = remember(text, style, availablePx) {
+            val fontSize = remember(text, style, availablePx, counterFontSize) {
                 val width = measurer
                     .measure(text, style, maxLines = 1, softWrap = false).size.width
-                CounterFontSize * fitScale(width.toFloat(), availablePx)
+                counterFontSize * fitScale(width.toFloat(), availablePx)
             }
             Text(
                 text = text,
@@ -717,8 +721,9 @@ fun CalendarCounterIcon(
     val plusLabel = stringResource(R.string.notification_count_plus)
     val text = if (count > 99) plusLabel else count.toString()
     val textMeasurer = rememberTextMeasurer()
+    val calendarFontSize = CALENDAR_FONT_SP.sp
     val textStyle = TextStyle(
-        fontSize = CalendarFontSize,
+        fontSize = calendarFontSize,
         fontWeight = FontWeight.Bold,
         color = textColor,
         fontFamily = mainFontFamily,
@@ -784,7 +789,7 @@ fun CalendarCounterIcon(
         )
         val textLayoutResult = if (scale >= 1f) idealLayout else textMeasurer.measure(
             text,
-            textStyle.copy(fontSize = CalendarFontSize * scale),
+            textStyle.copy(fontSize = calendarFontSize * scale),
             maxLines = 1,
             softWrap = false
         )

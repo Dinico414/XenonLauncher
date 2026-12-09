@@ -129,7 +129,6 @@ import com.xenon.mylibrary.values.ExtraBigSpacing
 import com.xenon.mylibrary.values.ExtraLargeIconSize
 import com.xenon.mylibrary.values.ExtraLargeSpacing
 import com.xenon.mylibrary.values.ExtraLargerCornerRadius
-import com.xenon.mylibrary.values.HugeBiggerSpacing
 import com.xenon.mylibrary.values.HugeSpacing
 import com.xenon.mylibrary.values.HugestSpacing
 import com.xenon.mylibrary.values.LargestElevation
@@ -147,13 +146,16 @@ import com.xenonware.launcher.R
 import com.xenonware.launcher.model.WidgetItem
 import com.xenonware.launcher.ui.res.WidgetEditBorder
 import com.xenonware.launcher.ui.res.WidgetSelectorDialog
+import com.xenonware.launcher.ui.res.dock.DockHeight
 import com.xenonware.launcher.util.InteractiveAppWidgetHostView
 import com.xenonware.launcher.util.WidgetConfig
 import com.xenonware.launcher.util.findActivity
 import com.xenonware.launcher.util.isReconfigurable
 import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.needsConfigOnAdd
+import com.xenonware.launcher.util.WidgetHostHolder
 import com.xenonware.launcher.util.rememberWidgetHost
+import com.xenonware.launcher.util.scaledByDock
 import com.xenonware.launcher.viewmodel.LauncherViewModel
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -178,7 +180,16 @@ private data class WidgetDrag(
 fun WidgetPage(
     viewModel: LauncherViewModel,
     onOpenSettings: () -> Unit,
-    isDockVisible: Boolean = true
+    isDockVisible: Boolean = true,
+    dockSizeScale: Float = 1f,
+    /**
+     * Widget host shared by every copy of this screen. With infinite scrolling the launcher composes
+     * this page more than once; each copy calling [rememberWidgetHost] armed a second
+     * AppWidgetHost on the same host id and inflated its own copy of every widget, so the same
+     * RemoteViews were created and measured two or three times over. Null keeps the old
+     * single-instance behaviour.
+     */
+    widgetHost: WidgetHostHolder? = null
 ) {
     val context = LocalContext.current
     val experimentalWidgetAdjustments by viewModel.experimentalWidgetAdjustmentsEnabled.collectAsState()
@@ -225,8 +236,9 @@ fun WidgetPage(
 
     val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    // Height of the dock itself (without the system inset below it).
-    val dockHeight = HugeBiggerSpacing + MediumPadding
+    // Height of the dock itself (without the system inset below it), following the user's size
+    // preference so widgets never overlap a rescaled dock.
+    val dockHeight = DockHeight.scaledByDock(dockSizeScale) + MediumPadding
 
     val widgetColumns by viewModel.widgetColumns.collectAsState()
     val widgets by viewModel.widgets.collectAsState()
@@ -285,7 +297,10 @@ fun WidgetPage(
     // launcher's pager drops this page from composition when you are on the media page; with
     // `remember` that threw away every widget view, and coming back re-inflated all of them.
     // Listening is tied to the Activity's start/stop inside the holder.
-    val widgetHost = rememberWidgetHost()
+    // Prefer the caller's shared holder so repeated copies of this page do not each arm their own
+    // AppWidgetHost and inflate duplicate widget views.
+    val ownWidgetHost = rememberWidgetHost()
+    val widgetHost = widgetHost ?: ownWidgetHost
 
     var showDropDown by remember { mutableStateOf(false) }
     var dropDownOffset by remember { mutableStateOf(Offset.Zero) }

@@ -154,7 +154,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -172,7 +171,6 @@ import com.xenon.mylibrary.values.ExtraLargeSpacing
 import com.xenon.mylibrary.values.ExtraLargerPadding
 import com.xenon.mylibrary.values.ExtraLargerSpacing
 import com.xenon.mylibrary.values.ExtraLargestSpacing
-import com.xenon.mylibrary.values.HugeBiggerSpacing
 import com.xenon.mylibrary.values.HugerSpacing
 import com.xenon.mylibrary.values.HugestSpacing
 import com.xenon.mylibrary.values.LargeMediumCornerRadius
@@ -196,6 +194,7 @@ import com.xenonware.launcher.R.string
 import com.xenonware.launcher.accessibility.XenonAccessibilityService
 import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.notification.LauncherNotification
+import com.xenonware.launcher.ui.res.dock.DockHeight
 import com.xenonware.launcher.ui.res.dock.StatusCounters
 import com.xenonware.launcher.ui.res.notification.ChronoCluster
 import com.xenonware.launcher.ui.res.notification.NotificationItem
@@ -207,6 +206,7 @@ import com.xenonware.launcher.util.blockHorizontalPagerSwipe
 import com.xenonware.launcher.util.family
 import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.sanitizeClockSizeScale
+import com.xenonware.launcher.util.scaledByDock
 import com.xenonware.launcher.util.shouldDisableLandscapeLayout
 import com.xenonware.launcher.viewmodel.CalendarEvent
 import com.xenonware.launcher.viewmodel.CalendarInfo
@@ -298,6 +298,7 @@ fun NotificationPage(
     val disableGrouping by viewModel.disableGrouping.collectAsState()
     val clockSizeScale by viewModel.clockSizeScale.collectAsState()
     val clockFont by viewModel.clockFont.collectAsState()
+    val dockSizeScale by viewModel.dockSizeScale.collectAsState()
 
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -326,10 +327,7 @@ fun NotificationPage(
 
     var atAGlanceSectionPos by remember { mutableStateOf(Offset.Zero) }
     var pageContainerPos by remember { mutableStateOf(Offset.Zero) }
-    var landscapeRowPos by remember { mutableStateOf(Offset.Zero) }
-    var landscapeRowSize by remember { mutableStateOf(IntSize.Zero) }
     var atAGlanceSectionWidth by remember { mutableIntStateOf(0) }
-    var landscapeTabStripCenterYRoot by remember { mutableFloatStateOf(0f) }
 
     val haptic = LocalHapticFeedback.current
     val offsets = remember { mutableStateMapOf<String, Float>() }
@@ -444,7 +442,7 @@ fun NotificationPage(
         animationSpec = tween(durationMillis = 300),
         label = "glanceExpand"
     )
-  val glanceExpandProgress = glanceExpandProgressState.value
+    val glanceExpandProgress = glanceExpandProgressState.value
     LaunchedEffect(hideAtAGlance) {
         if (hideAtAGlance) isGlanceExpanded = false
     }
@@ -455,9 +453,19 @@ fun NotificationPage(
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topPadding = if (statusBarHeight < LargestSpacing) {LargestPadding - statusBarHeight} else { NoPadding }
     val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val dockAreaHeight = HugeBiggerSpacing + navBarHeight + MediumSpacing + MediumSpacing + SmallSpacing
+    // The dock can be rescaled from customization, so the reserved area follows the same scale
+    // instead of assuming the stock height.
+    val dockAreaHeight = DockHeight.scaledByDock(dockSizeScale) +
+            navBarHeight + MediumSpacing + MediumSpacing + SmallSpacing
+    // Whether the tab strip occupies a slot in the portrait column at all. It is only composed
+    // when notifications exist, and landscape/tablet lay down their tabs inside the notification
+    // pane instead, where this reserve plays no part. Guarding on it keeps the reserve below
+    // byte-identical for landscape and tablet, and stops it from reserving room for a strip that
+    // is not there: without that guard, pinning with no notifications shrank At a Glance by the
+    // reserved fraction and rode its bottom-aligned pin button up off the unpinned position.
+    val hasPortraitTabStrip = !glanceHidesNotifications || notificationCount > 0
     val fullscreenTabReserve by animateFloatAsState(
-        targetValue = if (pinModeActive) 0.12f else 0.0001f,
+        targetValue = if (pinModeActive && hasPortraitTabStrip) 0.12f else 0.0001f,
         animationSpec = tween(durationMillis = 300),
         label = "fullscreenTabReserve"
     )
@@ -674,11 +682,7 @@ fun NotificationPage(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = dockAreaHeight)
-                    .onGloballyPositioned {
-                        landscapeRowPos = it.positionInRoot()
-                        landscapeRowSize = it.size
-                    },
+                    .padding(bottom = dockAreaHeight),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Left Side: At a Glance
@@ -737,14 +741,11 @@ fun NotificationPage(
                         }
 
                        if (pinModeActive || eventListShown) {
-                           val buttonSizePx = with(density) { ExtraBigSpacing.toPx() }
-                            val targetY = if (atAGlanceSectionPos != Offset.Zero) {
-                                landscapeTabStripCenterYRoot - atAGlanceSectionPos.y - (buttonSizePx / 2)
-                            } else {
-                                0f
-                            }
-                            val targetX = atAGlanceSectionWidth - buttonSizePx
-
+                            // Fixed against the pane's bottom edge rather than measured from the
+                            // tab strip. The strip only exists while notifications do, so any
+                            // anchor taken from it relocated the button the moment the count
+                            // changed. This offset depends on nothing that varies at runtime,
+                            // so landscape and tablet always show the button in one place.
                             val pinButtonAlpha = if (pinModeActive || glanceKeepsNotifications) 1f else {
                                 ((glanceExpandProgress - 0.85f) / 0.15f).coerceIn(0f, 1f)
                             }
@@ -755,8 +756,8 @@ fun NotificationPage(
                                     onTogglePinEventList()
                                 },
                                 modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) }
+                                    .align(Alignment.BottomEnd)
+                                    .padding(horizontal = ExtraLargerPadding, vertical = 8.dp)
                                     .graphicsLayer { alpha = pinButtonAlpha }
                             )
                         }
@@ -796,11 +797,7 @@ fun NotificationPage(
                         visible = notificationCount > 0,
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut(animationSpec = tween(150)) +
-                                shrinkVertically(animationSpec = tween(durationMillis = 200, delayMillis = 150)),
-                        modifier = Modifier.onGloballyPositioned { coords ->
-                            val b = coords.boundsInRoot()
-                            landscapeTabStripCenterYRoot = (b.top + b.bottom) / 2f
-                        }
+                                shrinkVertically(animationSpec = tween(durationMillis = 200, delayMillis = 150))
                     ) {
                         NotificationTabs(
                             sortedAppPackages = effectiveTabs,
@@ -2467,12 +2464,23 @@ private fun GlanceEventList(
         }
     }
 
+    // Fade the top and bottom only while the list can actually scroll, so a list that fits is
+    // not left looking washed out at its edges with nothing beyond them to hint at.
+    val edgeFade = if (listCanScroll) LargestSpacing else 0.dp
+
+    // Pad by exactly the fade height so nothing rests under the gradient: scrolled to either end,
+    // the first/last row clears the fade instead of being erased by it. Padding is part of the
+    // scrollable content, so it is only seen at the ends, where it is what keeps them readable.
+    val edgeInset = edgeFade + SmallPadding
+
     LazyColumn(
         state = listState,
         userScrollEnabled = listCanScroll,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .verticalEdgeFade(edgeFade),
         verticalArrangement = Arrangement.spacedBy(LargeMediumSpacing),
-        contentPadding = PaddingValues(vertical = SmallPadding)
+        contentPadding = PaddingValues(vertical = edgeInset)
     ) {
         item {
             val conditionText = weatherState.dailyCondition ?: weatherState.condition

@@ -66,6 +66,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -98,9 +100,8 @@ import com.xenonware.launcher.model.FabAction
 import com.xenonware.launcher.notification.LauncherNotification
 import com.xenonware.launcher.ui.layouts.main.AppDrawer
 import com.xenonware.launcher.ui.layouts.main.DrawerKeyDispatcher
-import com.xenonware.launcher.ui.layouts.main.HomeKeyAction
 import com.xenonware.launcher.ui.layouts.main.HardwareInputState
-import com.xenonware.launcher.ui.layouts.main.KeyDebugLogging
+import com.xenonware.launcher.ui.layouts.main.HomeKeyAction
 import com.xenonware.launcher.ui.layouts.main.homeKeyToAction
 import com.xenonware.launcher.ui.pages.MediaPage
 import com.xenonware.launcher.ui.pages.NotificationPage
@@ -118,6 +119,8 @@ import com.xenonware.launcher.util.FontType
 import com.xenonware.launcher.util.LocalDragDropState
 import com.xenonware.launcher.util.PerfLog
 import com.xenonware.launcher.util.WidgetConfig
+import com.xenonware.launcher.util.WidgetHostHolder
+import com.xenonware.launcher.util.rememberWidgetHost
 import com.xenonware.launcher.util.WindowBlurBehind
 import com.xenonware.launcher.util.createCustomFontFamily
 import com.xenonware.launcher.util.mainFontFamily
@@ -134,33 +137,65 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
+/**
+ * Accumulates frame timing across one pager swing.
+ *
+ * A frame taking more than [BUDGET_MS] means the main thread missed its slot at 60Hz, i.e. the
+ * transition dropped that frame. That is the number that diagnoses a heavy crossing; the swing's
+ * wall-clock duration does not, because Pager's settle animation always takes about the same time.
+ */
+private class FrameStats {
+    var frames = 0
+        private set
+    var dropped = 0
+        private set
+    var worstMs = 0L
+        private set
+
+    private var lastNanos = 0L
+
+    fun begin() {
+        frames = 0
+        dropped = 0
+        worstMs = 0L
+        lastNanos = 0L
+    }
+
+    fun sample(nowNanos: Long) {
+        val previous = lastNanos
+        lastNanos = nowNanos
+        if (previous == 0L) return
+        val ms = (nowNanos - previous) / 1_000_000
+        frames++
+        if (ms > worstMs) worstMs = ms
+        if (ms > BUDGET_MS) dropped++
+    }
+
+    /** Ends the current run, so the gap before the next swing is not counted as a dropped frame. */
+    fun idle() {
+        lastNanos = 0L
+    }
+
+    private companion object {
+        /** 16.6ms at 60Hz, plus a little slack for VSync jitter. */
+        const val BUDGET_MS = 20L
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private val viewModel: LauncherViewModel by viewModels()
     private lateinit var sharedPreferenceManager: SharedPreferenceManager
 
-    // Routes hardware keys to the open drawer. This is the standard entry point every key passes
-    // through, so default behaviour is preserved for anything the drawer does not handle.
     private val drawerKeyDispatcher = DrawerKeyDispatcher()
-
-    // Bridges home-screen keys (D-pad / controller / MindControl) from the Activity to the Compose
-    // pager + drawer. Compose owns the pagerState, which the Activity cannot reach directly, so the
-    // content installs a handler here while it is composed.
     private var homeKeyHandler: ((android.view.KeyEvent) -> Boolean)? = null
 
-    // The pager page the launcher is currently showing, mirrored from Compose so onNewIntent (the
-    // Home button path) can make a page-aware decision. Media = 0, Home = 1, Widgets = 2.
     private var currentPagerPage: Int = LauncherViewModel.HOME_PAGE_INDEX
 
-    // Whether the app drawer's search UI is active, mirrored from Compose. Number key 0 toggles the
-    // drawer, but must not steal a "0" the user is typing into the search field, so the handler
-    // checks this before acting.
     private var searchActiveInDrawer: Boolean = false
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        // Diagnostic: log every hardware key so we can see exactly what a controller / MindControl
-        // emits for each direction and trigger. Temporary - remove once the mapping is settled.
-        if (KeyDebugLogging.ENABLED && (event.action == android.view.KeyEvent.ACTION_DOWN)) {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) {
             android.util.Log.d(
                 "XenonKeys",
                 "action=${event.action} keyCode=${event.keyCode} " +
@@ -170,24 +205,18 @@ class MainActivity : ComponentActivity() {
         }
 
         if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-            // Remember that the user is driving the launcher with a hardware / HID device, so the
-            // drawer may place an initial focus highlight on the first app.
             HardwareInputState.onHardwareInput()
 
-            // The open drawer gets first refusal so its own navigation keeps working.
             if (drawerKeyDispatcher.isActive) {
                 val composeEvent = androidx.compose.ui.input.key.KeyEvent(event)
                 if (drawerKeyDispatcher.dispatch(composeEvent)) return true
             }
-            // Otherwise let the home screen act on paging / drawer-open / shade-open keys.
             if (homeKeyHandler?.invoke(event) == true) return true
         }
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        // Any touch means the user is driving the launcher by touch, so the drawer should not drop a
-        // focus highlight on the first app. Only the initial DOWN matters - not every move.
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
             HardwareInputState.onTouchInput()
         }
@@ -210,7 +239,6 @@ class MainActivity : ComponentActivity() {
             window.setFlags(LayoutParams.FLAG_NOT_TOUCHABLE, LayoutParams.FLAG_NOT_TOUCHABLE)
             window.setFlags(LayoutParams.FLAG_LAYOUT_NO_LIMITS, LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         }
-        // Debug builds only: logs main-thread stalls under the XenonJank tag. No-op in release.
         PerfLog.init(this)
 
         super.onCreate(savedInstanceState)
@@ -248,33 +276,114 @@ class MainActivity : ComponentActivity() {
 
             val isAppDrawerVisible by viewModel.isAppDrawerVisible.collectAsState()
             val isBooting by viewModel.isBooting.collectAsState()
-            val pagerState = rememberPagerState(initialPage = 1) { 3 }
+            val infiniteScroll by viewModel.infiniteScroll.collectAsState()
+            // Created once here rather than inside WidgetPage: with infinite scrolling that page is
+            // composed several times over, and a host per copy meant the same widgets were inflated
+            // and measured two or three times.
+            val sharedWidgetHost = rememberWidgetHost()
+            val screenCount = 3
+            // Looping past the loops: the page index is never corrected back into a "middle"
+            // region. Renormalising with scrollToPage was itself the visible jump — the pager would
+            // land on one page, snap to an identical-looking one, and the content you had just
+            // seen was replaced by a freshly-composed copy. Instead the pager simply owns a large
+            // number of pages and is left alone; `realPage()` folds the index with % 3, so every
+            // slot is one of the three real screens.
+            //
+            // With beyondViewportPageCount = 1 the only live indices are the current one and its
+            // two neighbours, and three consecutive integers are three *distinct* values mod 3.
+            // So exactly one of each screen is alive at any moment — no duplicates, ever.
+            val loopPageCount = Int.MAX_VALUE / 2
+            var pageBeforeLoop by remember { mutableIntStateOf(LauncherViewModel.HOME_PAGE_INDEX) }
+            val pagerState = rememberPagerState(
+                // Start deep in the middle so there is effectively unlimited room either way, and
+                // so the initial page still maps to home (1) once folded.
+                // Snapped so that folding it lands exactly on home (1).
+                initialPage = if (infiniteScroll) (loopPageCount / 2 / 3) * 3 + 1 else 1
+            ) {
+                if (infiniteScroll) loopPageCount else screenCount
+            }
 
-            LaunchedEffect(viewModel) {
-                viewModel.navigationEvents.collect { page ->
-                    pagerState.animateScrollToPage(page)
+            val scope = rememberCoroutineScope()
+            val homePageIndex = LauncherViewModel.HOME_PAGE_INDEX
+            fun realPage(physical: Int): Int? =
+                if (pagerState.pageCount <= 0) null
+                else physical.mod(screenCount)
+
+            LaunchedEffect(pagerState.currentPage) {
+                currentPagerPage = realPage(pagerState.currentPage) ?: homePageIndex
+            }
+
+            // No renormalisation step. This is deliberate: correcting the index after a wrap is
+            // what produced the jump, because it replaced the page just shown with a separately
+            // composed copy. Remember where the user is only so that switching the preference off
+            // can return them to the right page.
+            LaunchedEffect(pagerState.settledPage, infiniteScroll) {
+                if (infiniteScroll) pageBeforeLoop = pagerState.settledPage.mod(screenCount)
+            }
+
+            LaunchedEffect(infiniteScroll) {
+                if (!infiniteScroll) {
+                    // Only on the way out: with looping off there are three pages, so the index has
+                    // to be folded back into that range once. Enabling it needs no correction, the
+                    // pager is simply allowed to run.
+                    pagerState.scrollToPage(pageBeforeLoop)
                 }
             }
 
-            // Home-screen hardware keys. Installed while the pager is composed and only active when
-            // the app drawer is closed (the drawer has its own navigation handler). Left/Right and
-            // the bumpers switch pages; Up/Space open the drawer; Down expands the notification
-            // shade. Home is page-aware: it returns to the home/notification page first, then opens
-            // the drawer. Keys we do not recognise fall through to the system untouched.
-            val scope = rememberCoroutineScope()
-            val homePageIndex = LauncherViewModel.HOME_PAGE_INDEX
-            // Mirror the visible page to the Activity so the Home-button path (onNewIntent) can make
-            // the same page-aware decision as the KEYCODE_HOME hardware path.
-            LaunchedEffect(pagerState.currentPage) {
-                currentPagerPage = pagerState.currentPage
+            // One frame-timing sampler for the whole screen. It only measures while a swing is in
+            // flight, so the sampling cost is confined to the transition being investigated.
+            //
+            // Frame intervals are the meaningful signal: the swing duration only reports how long
+            // Pager's own settle animation runs (~600ms every time, whatever the content), whereas
+            // these say whether the main thread actually kept up while it ran.
+            val frameStats = remember { FrameStats() }
+            LaunchedEffect(pagerState) {
+                while (true) {
+                    withFrameNanos { now ->
+                        if (pagerState.isScrollInProgress) frameStats.sample(now) else frameStats.idle()
+                    }
+                }
+            }
+
+            LaunchedEffect(pagerState, infiniteScroll) {
+                var fromPage = pagerState.settledPage
+                var startMs = 0L
+                snapshotFlow { pagerState.isScrollInProgress }.collect { scrolling ->
+                    if (scrolling) {
+                        fromPage = pagerState.settledPage
+                        startMs = SystemClock.elapsedRealtime()
+                        frameStats.begin()
+                    } else if (startMs != 0L) {
+                        val toPage = pagerState.settledPage
+                        PerfLog.swing(
+                            fromReal = fromPage.mod(3),
+                            toReal = toPage.mod(3),
+                            durationMs = SystemClock.elapsedRealtime() - startMs,
+                            frames = frameStats.frames,
+                            droppedFrames = frameStats.dropped,
+                            worstFrameMs = frameStats.worstMs
+                        )
+                        PerfLog.pageSettled(toPage.mod(3))
+                        startMs = 0L
+                    }
+                }
+            }
+
+            LaunchedEffect(viewModel) {
+                viewModel.navigationEvents.collect { page ->
+                    val target = if (infiniteScroll) {
+                        val current = pagerState.currentPage
+                        current - current.mod(screenCount) + page
+                    } else {
+                        page
+                    }
+                    pagerState.animateScrollToPage(target)
+                }
             }
             DisposableEffect(pagerState, isAppDrawerVisible) {
                 homeKeyHandler = handler@{ nativeEvent ->
                     val action = homeKeyToAction(nativeEvent)
 
-                    // Number key 0 toggles the app drawer and must work whether it is open or not,
-                    // so it is handled before the "drawer open" guard below. When the search field is
-                    // active, "0" is a character the user is typing - leave it alone.
                     if (action == HomeKeyAction.ToggleDrawer) {
                         if (isAppDrawerVisible && searchActiveInDrawer) return@handler false
                         viewModel.setAppDrawerVisible(!isAppDrawerVisible)
@@ -286,27 +395,29 @@ class MainActivity : ComponentActivity() {
                     when (action) {
                         HomeKeyAction.PageLeft -> {
                             scope.launch {
-                                val target = (pagerState.currentPage - 1).coerceAtLeast(0)
+                                val target = if (infiniteScroll) pagerState.currentPage - 1
+                                else (pagerState.currentPage - 1).coerceAtLeast(0)
                                 if (target != pagerState.currentPage) pagerState.animateScrollToPage(target)
                             }
                         }
                         HomeKeyAction.PageRight -> {
                             scope.launch {
-                                val target = (pagerState.currentPage + 1)
-                                    .coerceAtMost(pagerState.pageCount - 1)
+                                val target = if (infiniteScroll) pagerState.currentPage + 1
+                                else (pagerState.currentPage + 1).coerceAtMost(pagerState.pageCount - 1)
                                 if (target != pagerState.currentPage) pagerState.animateScrollToPage(target)
                             }
                         }
                         HomeKeyAction.OpenDrawer -> viewModel.setAppDrawerVisible(true)
                         HomeKeyAction.OpenNotifications -> openNotifications(this@MainActivity)
                         HomeKeyAction.Home -> {
-                            // Home always goes home: on any other page (media / widgets) it first
-                            // returns to the home page. It deliberately does NOT open the app
-                            // drawer any more - coming back from another app via the Home button
-                            // landed the user in a drawer that still had their previous search in
-                            // it. The drawer is opened by the FAB, Up/Space or number key 0.
-                            if (pagerState.currentPage != homePageIndex) {
-                                scope.launch { pagerState.animateScrollToPage(homePageIndex) }
+                            val target = if (infiniteScroll) {
+                                val current = pagerState.currentPage
+                                current - current.mod(screenCount) + homePageIndex
+                            } else {
+                                homePageIndex
+                            }
+                            if (target != pagerState.currentPage) {
+                                scope.launch { pagerState.animateScrollToPage(target) }
                             }
                         }
                         null -> return@handler false
@@ -317,6 +428,16 @@ class MainActivity : ComponentActivity() {
             }
 
             val wallpaperDarkIcons = rememberWallpaperDarkIcons()
+
+            val relativePage: () -> Float = {
+                if (infiniteScroll) {
+                    // Int-space fold, for the same precision reason as pagePosition above.
+                    val base = pagerState.currentPage.mod(3)
+                    (base + pagerState.currentPageOffsetFraction + 3f) % 3f
+                } else {
+                    pagerState.currentPage + pagerState.currentPageOffsetFraction
+                }
+            }
 
             val appIsDarkTheme = when {
                 applyCoverTheme -> true
@@ -332,7 +453,7 @@ class MainActivity : ComponentActivity() {
                     if (isAppDrawerVisible) {
                         wallpaperDarkIcons
                     } else {
-                        val pageOffset = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                        val pageOffset = relativePage()
                         val mediaDarkIcons = !appIsDarkTheme
 
                         if (pageOffset < 1f) {
@@ -423,6 +544,8 @@ class MainActivity : ComponentActivity() {
                 val showClockAtAGlance by viewModel.showClockAtAGlance.collectAsState()
                 val hideAtAGlance by viewModel.hideAtAGlance.collectAsState()
                 val pinEventList by viewModel.pinEventList.collectAsState()
+                val dockSizeScale by viewModel.dockSizeScale.collectAsState()
+                val dockMaxWidth by viewModel.dockMaxWidth.collectAsState()
                 val hideDockScrolling by viewModel.hideDockScrolling.collectAsState()
                 val hideDockScrollingOnlySmall by viewModel.hideDockScrollingOnlySmall.collectAsState()
                 val hideDockWidgets by viewModel.hideDockWidgets.collectAsState()
@@ -481,6 +604,10 @@ class MainActivity : ComponentActivity() {
                     hideAtAGlance = hideAtAGlance,
                     pinEventList = pinEventList,
                     onTogglePinEventList = { viewModel.setPinEventList(!pinEventList) },
+                    infiniteScroll = infiniteScroll,
+                    widgetHost = sharedWidgetHost,
+                    dockSizeScale = dockSizeScale,
+                    dockMaxWidth = dockMaxWidth,
                     hideDockScrolling = hideDockScrolling,
                     hideDockScrollingOnlySmall = hideDockScrollingOnlySmall,
                     hideDockWidgets = hideDockWidgets,
@@ -557,12 +684,7 @@ class MainActivity : ComponentActivity() {
         viewModel.setForeground(false)
     }
 
-    /**
-     * AppWidgetHost.startAppWidgetConfigureActivityForResult() uses the classic
-     * startActivityForResult, so the widget config result lands here, not in an
-     * ActivityResultLauncher. super first: ComponentActivity hands its own
-     * (random, large) request codes to the Activity Result registry.
-     */
+
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -675,6 +797,12 @@ fun LauncherScreen(
     hideAtAGlance: Boolean,
     pinEventList: Boolean,
     onTogglePinEventList: () -> Unit,
+    infiniteScroll: Boolean = false,
+    /**
+     * One widget host for the whole launcher. Every repeated copy of the widget screen renders from
+     * this same host, so RemoteViews are inflated and measured once instead of once per copy.
+     */
+    widgetHost: WidgetHostHolder? = null,
     notificationIndicatorType: Int,
     notificationMessageType: Int,
     appLabelsEnabled: Boolean,
@@ -691,6 +819,8 @@ fun LauncherScreen(
     onFabDoubleTap: () -> Unit = {},
     onFabLongPress: () -> Unit = {},
     onFabSwipeUp: () -> Unit = {},
+    dockSizeScale: Float = 1f,
+    dockMaxWidth: Int = 540,
     hideDockScrolling: Boolean = false,
     hideDockScrollingOnlySmall: Boolean = false,
     hideDockWidgets: Boolean = false,
@@ -706,6 +836,17 @@ fun LauncherScreen(
     val density = LocalDensity.current
     val windowInfo = LocalWindowInfo.current
     val windowWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
+    val pagePosition: () -> Float = {
+        if (infiniteScroll) {
+            // Folded in Int space first. The looping index runs into the billions, where a Float
+            // has a ulp of about 64, so doing the modulo on the float sum would silently lose all
+            // precision and scramble the animation.
+            val base = pagerState.currentPage.mod(3)
+            (base + pagerState.currentPageOffsetFraction + 3f) % 3f
+        } else {
+            pagerState.currentPage + pagerState.currentPageOffsetFraction
+        }
+    }
     val hazeState = rememberHazeState()
     val screenHazeState = rememberHazeState()
     var appToEdit by remember { mutableStateOf<AppInfo?>(null) }
@@ -733,9 +874,12 @@ fun LauncherScreen(
     BackHandler(enabled = true) {
         if (isAppDrawerVisible) {
             onAppDrawerVisibilityChange(false)
-        } else if (pagerState.currentPage != 1) {
-            scope.launch {
-                pagerState.animateScrollToPage(1)
+        } else {
+            val current = pagerState.currentPage
+            val home = LauncherViewModel.HOME_PAGE_INDEX
+            val target = if (infiniteScroll) current - current.mod(3) + home else home
+            if (target != current) {
+                scope.launch { pagerState.animateScrollToPage(target) }
             }
         }
     }
@@ -743,8 +887,6 @@ fun LauncherScreen(
     var drawerInteractiveProgress by remember { mutableFloatStateOf(1f) }
 
     var closeSearchTrigger by remember { mutableIntStateOf(0) }
-    // Search-active state lives here for the UI, and is mirrored to the Activity (via
-    // onSearchActiveChange) so its hardware-key handler can tell a typed "0" apart from a toggle.
     var isSearchActiveInDrawer by remember { mutableStateOf(false) }
     var isDockVisibleByScroll by remember { mutableStateOf(true) }
 
@@ -769,11 +911,17 @@ fun LauncherScreen(
 
     val mediaProgress: () -> Float = {
         if (showBootWelcome) 0f
-        else 1f - (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+        else {
+            val q = pagePosition()
+            val distance = minOf(q, 3f - q)
+            (1f - distance).coerceIn(0f, 1f)
+        }
     }
 
     val blurAvailable = rememberBlurAvailable() && blurSetting && !showBootWelcome
 
+    // Quantised to six steps on purpose: WindowBlurBehind re-applies a blur to the whole window
+    // whenever this value changes, so it must not track the swipe continuously.
     val windowBlurRadiusPx by remember(showBootWelcome) {
         derivedStateOf {
             val mediaBlur = (2f * mediaProgress()).coerceIn(0f, 1f)
@@ -784,7 +932,6 @@ fun LauncherScreen(
 
     val liveContentAlpha by animateFloatAsState(
         targetValue = if (appToEdit != null && blurAvailable) 0f else 1f,
-        // Cross-fade in; snap back so nothing blinks when the dialog closes
         animationSpec = if (appToEdit != null) tween(durationMillis = 250) else snap(),
         label = "liveContentAlpha"
     )
@@ -845,10 +992,19 @@ fun LauncherScreen(
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.fillMaxSize(),
-                            beyondViewportPageCount = 2,
+                            // Keep all three real pages alive. With only one neighbour kept, the
+                            // widget page began composing *during* a media -> notification swipe,
+                            // and inflating/measuring hosted widget views (which are plain
+                            // android Views, six LinearLayouts deep) blocked the main thread for
+                            // ~400ms right in the middle of the transition. Paying that cost once
+                            // at startup is far better than paying it during every swipe.
+                            // With looping on the page count is nine and the same three screens
+                            // are repeated, so a wide window would compose duplicates: stay narrow.
+                            beyondViewportPageCount = if (infiniteScroll) 1 else 2,
                             userScrollEnabled = !dragDropState.isDragging
-                        ) { page ->
-                            when (page) {
+                        ) { physicalPage ->
+
+                            when (physicalPage.mod(3)) {
                                 0 -> Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -860,6 +1016,12 @@ fun LauncherScreen(
                                         isPermissionGranted = viewModel.isMediaPermissionGranted,
                                         isDarkTheme = isDarkTheme,
                                         isDockVisible = !isDockHiddenByMediaPage,
+                                        dockSizeScale = dockSizeScale,
+                                        // Stops the visualizer's per-frame loop once media is no
+                                        // longer the settled page. Without this it kept animating
+                                        // at full rate while swiping away, which is what made the
+                                        // departure from the media page stutter.
+                                        isVisible = pagerState.currentPage.mod(3) == 0,
                                         onOpenSettings = { viewModel.openNotificationAccessSettings() },
                                         onTogglePlayPause = { viewModel.togglePlayPause() },
                                         onSkipNext = { viewModel.skipNext() },
@@ -873,15 +1035,11 @@ fun LauncherScreen(
                                         .zIndex(0f)
                                         .clipToBounds()
                                         .graphicsLayer {
-                                            val p = mediaProgress()
-                                            if (p > 0f) {
-                                                // Slide/scale stays; the media page is fully opaque now,
-                                                // so there is no need to fade this page out or render it
-                                                // into an offscreen layer just to hide it.
-                                                translationX = -0.25f * size.width * p
-                                                scaleX = 1f - 0.06f * p
-                                                scaleY = 1f - 0.06f * p
-                                            }
+                                            val p = (1f - pagePosition()).coerceIn(0f, 1f)
+                                            translationX = -0.25f * size.width * p
+                                            scaleX = 1f - 0.06f * p
+                                            scaleY = 1f - 0.06f * p
+                                            alpha = 1f - p
                                         }
                                 ) {
                                     NotificationPage(
@@ -907,11 +1065,38 @@ fun LauncherScreen(
                                         onContentShiftChanged = { notificationShift = it }
                                     )
                                 }
-                                2 -> WidgetPage(
-                                    viewModel = viewModel,
-                                    isDockVisible = !isDockHiddenByWidgetPage,
-                                    onOpenSettings = onOpenSettings
-                                )
+                                2 -> Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(0f)
+                                        .clipToBounds()
+                                        .graphicsLayer {
+                                            // Measured from this page's own slot. A shared
+                                            // "distance from media" looked like a finished
+                                            // animation on the wrap, because the position jumps
+                                            // there, so the card never actually moved.
+                                            // Only meaningful while looping: without the extra
+                                            // pages there is no widget -> media leg to animate, and
+                                            // the raw index never passes 2.
+                                            val p = if (infiniteScroll) {
+                                                pagePosition().let { q -> (q - 2f).coerceIn(0f, 1f) }
+                                            } else {
+                                                0f
+                                            }
+                                            translationX = 0.25f * size.width * p
+                                            scaleX = 1f - 0.06f * p
+                                            scaleY = 1f - 0.06f * p
+                                            alpha = 1f - p
+                                        }
+                                ) {
+                                    WidgetPage(
+                                        viewModel = viewModel,
+                                        isDockVisible = !isDockHiddenByWidgetPage,
+                                        dockSizeScale = dockSizeScale,
+                                        onOpenSettings = onOpenSettings,
+                                        widgetHost = widgetHost
+                                    )
+                                }
                             }
                         }
                     }
@@ -948,10 +1133,6 @@ fun LauncherScreen(
                                 onSearchActiveChange(it)
                             },
                             closeSearchTrigger = closeSearchTrigger,
-                            // Closing the drawer resets its search. Remounting the drawer after it
-                            // has been dismissed - which is what returning from another app does
-                            // while the drawer is animating out - starts from a clean, closed
-                            // search instead of restoring the query from before.
                             resetSearchOnCompose = closeSearchTrigger,
                             showLabels = appLabelsEnabled,
                             hideDockScrolling = hideDockScrolling,
@@ -970,8 +1151,10 @@ fun LauncherScreen(
 
                 val shouldAnimateDockOff = !hideDockScrollingOnlySmall || isLandscape || isSmallDevice
 
-                val isOnWidgetPage = pagerState.currentPage == 2
-                val isOnMediaPage = pagerState.currentPage == 0
+                // Compare the real page; with looping on, the raw index also carries the repeat number.
+                val currentRealPage = pagerState.currentPage.mod(3)
+                val isOnWidgetPage = currentRealPage == 2
+                val isOnMediaPage = currentRealPage == 0
 
                 val isDockHiddenByPage = (isOnWidgetPage && isDockHiddenByWidgetPage) || (isOnMediaPage && isDockHiddenByMediaPage)
                 val isDockHiddenByAppDrawer = hideDockInAppDrawer && isAppDrawerVisible && !dragDropState.isDragging
@@ -984,7 +1167,7 @@ fun LauncherScreen(
                 )
 
                 val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                val snackbarBottomPadding = if (isAppDrawerVisible || isDockHiddenByAppDrawer) {
+                val snackbarBottomPadding = if (isAppDrawerVisible) {
                     navBarHeight + 24.dp
                 } else {
                     navBarHeight + 88.dp
@@ -1046,6 +1229,8 @@ fun LauncherScreen(
                     hazeState = if (blurSetting) hazeState else null,
                     progress = batteryLevel,
                     isCharging = isCharging,
+                    dockSizeScale = dockSizeScale,
+                    dockMaxWidth = dockMaxWidth,
                     hideActionButton = hideActionButton,
                     fabSingleTapAction = fabSingleTapAction,
                     dockSafeDrawIme = dockSafeDrawIme && !isReplyingToNotification,

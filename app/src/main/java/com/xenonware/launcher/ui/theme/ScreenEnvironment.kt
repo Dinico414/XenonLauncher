@@ -1,5 +1,3 @@
-@file:Suppress("DEPRECATION")
-
 package com.xenonware.launcher.ui.theme
 
 import android.content.res.Configuration

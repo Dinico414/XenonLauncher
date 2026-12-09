@@ -1,4 +1,4 @@
-package com.xenonware.launcher.ui.res.dock
+﻿package com.xenonware.launcher.ui.res.dock
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
@@ -48,7 +48,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,10 +75,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import com.xenon.mylibrary.values.BigSpacing
+import androidx.compose.ui.unit.sp
 import com.xenon.mylibrary.values.BiggestSpacing
 import com.xenon.mylibrary.values.HugeBiggerSpacing
 import com.xenon.mylibrary.values.HugerSpacing
@@ -97,6 +101,10 @@ import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.model.FabAction
 import com.xenonware.launcher.notification.LauncherNotification
 import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
+import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
+import com.xenonware.launcher.util.dockMaxWidthDp
+import com.xenonware.launcher.util.sanitizeDockSizeScale
+import com.xenonware.launcher.util.scaledByDock
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -105,9 +113,45 @@ import kotlin.math.roundToInt
 
 internal enum class DockPage { Status, Apps, Media }
 
+/** Stock dock dimensions. These are multiplied by the user's size preference in [DockPill]. */
 internal val DockHeight = HugeBiggerSpacing
 internal val DockFabSize = HugerSpacing
 internal val DockCollapsedSectionWidth = BiggestSpacing
+
+/**
+ * Every dock dimension the user can scale, resolved once from the size preference so the pill, its
+ * sections and the action button all grow together instead of drifting apart.
+ */
+internal data class DockDimensions(
+    val height: Dp,
+    val fabSize: Dp,
+    val collapsedSectionWidth: Dp,
+    val maxWidth: Dp,
+)
+
+@Composable
+internal fun rememberDockDimensions(
+    dockSizeScale: Float = 1f,
+    dockMaxWidth: Int = DEFAULT_DOCK_MAX_WIDTH,
+): DockDimensions {
+    // dockSizeScale is intentionally not applied here: scaling happens via the local density that
+    // DockPill provides, so applying it again would double-scale the pill.
+    // True window width in px -> dp; screenWidthDp lags multi-window/foldable resizes.
+    val density = LocalDensity.current
+    val windowInfo = LocalWindowInfo.current
+    val screenWidth = with(density) { windowInfo.containerSize.width.toDp() }
+
+    // These are the *unscaled* stock dimensions. DockPill both provides a scaled LocalDensity AND
+    // consumes these values inside it, so the scale is applied exactly once when they are resolved.
+    return remember(dockMaxWidth, screenWidth) {
+        DockDimensions(
+            height = DockHeight,
+            fabSize = DockFabSize,
+            collapsedSectionWidth = DockCollapsedSectionWidth,
+            maxWidth = screenWidth.coerceAtMost(dockMaxWidthDp(dockMaxWidth)),
+        )
+    }
+}
 
 /**
  * IME height threshold separating the word-suggestion strip from a full software keyboard.
@@ -119,6 +163,44 @@ private val SuggestionStripMaxHeight = 200.dp
 
 internal val DockSectionShape = RoundedCornerShape(MassiveCornerRadius)
 
+/**
+ * The dock size multiplier, published by [DockPill] so the individual sections can scale their own
+ * collapsed widths without every call site having to thread the preference through.
+ */
+internal val LocalDockSizeScale = compositionLocalOf { 1f }
+
+/**
+ * A [Density] whose dp/sp conversions are multiplied by [scale].
+ *
+ * Providing this through `LocalDensity` is what makes the *entire* dock content uniform: every
+ * `Modifier.padding(8.dp)`, `14.sp` text and icon `size(24.dp)` inside the pill is measured against
+ * this density, so changing the dock size multiplies all of them at once. Nothing inside the dock
+ * needs to opt in, and newly added dp/sp values scale for free.
+ *
+ * `fontScale` is scaled too, so text grows with the dock rather than staying at system scale.
+ */
+private class ScaledDockDensity(
+    base: Density,
+    private val scale: Float,
+) : Density {
+    override val density: Float = base.density * scale
+    override val fontScale: Float = base.fontScale * scale
+
+    // These MUST be implemented explicitly. Kotlin's `Density by base` delegates the interface's
+    // default implementations (Dp.toPx, Int.toDp, ...) to `base`, which read `base.density` -- so
+    // the override above would be silently ignored and every dp/sp would stay unscaled.
+    override fun Dp.toPx(): Float = value * density
+    override fun Dp.roundToPx(): Int = (value * density).roundToInt()
+
+    override fun TextUnit.toPx(): Float = value * density * fontScale
+    override fun TextUnit.roundToPx(): Int = (value * density * fontScale).roundToInt()
+
+    override fun Int.toDp(): Dp = (this / density).dp
+    override fun Int.toSp(): TextUnit = (this / (density * fontScale)).sp
+    override fun Float.toDp(): Dp = (this / density).dp
+    override fun Float.toSp(): TextUnit = (this / (density * fontScale)).sp
+}
+
 @Composable
 internal fun dockButtonAlpha(): Float = if (LocalIsDarkTheme.current) 0.35f else 1f
 
@@ -127,6 +209,8 @@ internal fun Modifier.dockSectionSize(
     isExpanded: Boolean,
     collapsedWidth: Dp = DockCollapsedSectionWidth
 ): Modifier {
+    // Plain dp throughout: DockPill provides a scaled LocalDensity, so these resolve to the
+    // dock's scaled size without any manual multiplication.
     val verticalPadding by animateDpAsState(
         targetValue = if (isExpanded) SmallPadding else LargeMediumPadding,
         label = "dockSectionPadding"
@@ -214,6 +298,8 @@ fun DockPill(
     hazeState: HazeState? = null,
     progress: Float = 1f,
     isCharging: Boolean = false,
+    dockSizeScale: Float = 1f,
+    dockMaxWidth: Int = DEFAULT_DOCK_MAX_WIDTH,
     dockSafeDrawIme: Boolean = false,
     dockSafeDrawImePortraitOnly: Boolean = false,
     dockSafeDrawImeHardwareKeyboardOnly: Boolean = false,
@@ -223,11 +309,13 @@ fun DockPill(
     onPinApp: (String, Int) -> Unit = { _, _ -> },
     onReorderApp: (Int, Int) -> Unit = { _, _ -> },
 ) {
-    // True window width in px -> dp; screenWidthDp lags multi-window/foldable resizes.
-    val density = LocalDensity.current
-    val windowInfo = LocalWindowInfo.current
-    val screenWidth = with(density) { windowInfo.containerSize.width.toDp() }
-    val finalMaxDockWidth = screenWidth.coerceAtMost(540.dp)
+    // Scaled pill/FAB dimensions plus the user's cap on how wide the dock may grow.
+    val dockDimensions = rememberDockDimensions(
+        dockSizeScale = dockSizeScale,
+        dockMaxWidth = dockMaxWidth
+    )
+    // Published below via LocalDockSizeScale; every dp/sp inside the pill multiplies by this.
+    val contentScale = sanitizeDockSizeScale(dockSizeScale)
 
     var currentPage by remember { mutableStateOf(DockPage.Apps) }
 
@@ -275,136 +363,156 @@ fun DockPill(
     val baseDockColor = colorScheme.surfaceContainer
     val bottomPadding = rememberDockBottomPadding(dockSafeDrawIme, dockSafeDrawImePortraitOnly, dockSafeDrawImeHardwareKeyboardOnly)
 
-    Row(
-        modifier = modifier
-            .width(finalMaxDockWidth)
-            .padding(bottom = bottomPadding, start = LargestPadding, end = LargestPadding)
-            .then(numberKeyModifier)
-            .pointerInput(isAppDrawerVisible, onFabClick) {
-                var totalVerticalDrag = 0f
-                detectVerticalDragGestures(
-                    onVerticalDrag = { _, dragAmount -> totalVerticalDrag += dragAmount },
-                    onDragEnd = {
-                        if (totalVerticalDrag < -50f && !isAppDrawerVisible) onFabClick()
-                        totalVerticalDrag = 0f
-                    },
-                    onDragCancel = { totalVerticalDrag = 0f }
-                )
-            }
-            .pointerInput(Unit) {
-                // Consume horizontal drags to prevent them from reaching the HorizontalPager
-                // behind the dock. LazyRow children will still get them first.
-                detectHorizontalDragGestures { _, _ -> }
-            }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { /* Block touches */ },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+    // Publish a *scaled density* to the entire dock: every dp/sp inside resolves against it, so
+    // all spacing, padding, icon sizes, font sizes and radii scale together. This is what makes
+    // "75%" mean everything is 75%, and it automatically covers any dp/sp added later.
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity, contentScale) {
+        ScaledDockDensity(baseDensity, contentScale)
+    }
+
+    CompositionLocalProvider(
+        LocalDockSizeScale provides contentScale,
+        LocalDensity provides scaledDensity
     ) {
-        if (hideActionButton) {
-            Spacer(Modifier.width(DockFabSize / 2))
-        }
-
-        Box(
-            modifier = Modifier
-                .height(DockHeight)
-                .weight(1f)
-                .graphicsLayer(clip = false)
-                .then(if (hazeState == null) Modifier.shadow(MediumElevation, CircleShape) else Modifier)
-                .clip(CircleShape)
-                .then(
-                    if (hazeState != null) {
-                        Modifier.hazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
-                    } else Modifier
-                )
-                .background(baseDockColor.copy(alpha = dockAlpha))
+        Row(
+            modifier = modifier
+                // Screen-space width cap, applied as a raw pixel constraint so the dock scale
+                // does not shrink the pill's own width.
+                .width(with(baseDensity) { dockDimensions.maxWidth })
+                .padding(bottom = bottomPadding, start = LargestPadding, end = LargestPadding)
+                .then(numberKeyModifier)
+                .pointerInput(isAppDrawerVisible, onFabClick) {
+                    var totalVerticalDrag = 0f
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { _, dragAmount -> totalVerticalDrag += dragAmount },
+                        onDragEnd = {
+                            if (totalVerticalDrag < -50f && !isAppDrawerVisible) onFabClick()
+                            totalVerticalDrag = 0f
+                        },
+                        onDragCancel = { totalVerticalDrag = 0f }
+                    )
+                }
+                .pointerInput(Unit) {
+                    // Consume horizontal drags to prevent them from reaching the HorizontalPager
+                    // behind the dock. LazyRow children will still get them first.
+                    detectHorizontalDragGestures { _, _ -> }
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { /* Block touches */ },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = SmallPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MediumSpacer)
-            ) {
-                val statusStartPadding by animateDpAsState(
-                    targetValue = if (currentPage == DockPage.Status) NoSpacing else MediumSpacing,
-                    label = "statusStartPadding"
-                )
-                val mediaEndPadding by animateDpAsState(
-                    targetValue = if (currentPage == DockPage.Media) NoSpacing else MediumSpacing,
-                    label = "mediaEndPadding"
-                )
-
-                StatusSection(
-                    isExpanded = currentPage == DockPage.Status,
-                    onExpand = { currentPage = DockPage.Status },
-                    notificationCount = notificationCount,
-                    calendarEventCount = calendarEventCount,
-                    currentTime = currentTime,
-                    currentDate = currentDate,
-                    weatherTemp = weatherTemp,
-                    weatherCondition = weatherCondition,
-                    progress = progress,
-                    isCharging = isCharging,
-                    onTimeClick = onTimeClick,
-                    onDateClick = onDateClick,
-                    onWeatherClick = onWeatherClick,
-                    modifier = Modifier
-                        .padding(start = statusStartPadding)
-                        .then(if (currentPage == DockPage.Status) Modifier.weight(1f) else Modifier)
-                        .animateContentSize()
-                )
-
-                AppsSection(
-                    isExpanded = currentPage == DockPage.Apps,
-                    onExpand = { currentPage = DockPage.Apps },
-                    onOpenDrawer = onFabClick,
-                    apps = apps,
-                    notifications = notifications,
-                    badgeType = badgeType,
-                    onAppClick = onAppClick,
-                    onPinApp = onPinApp,
-                    onReorderApp = onReorderApp,
-                    onUnpinApp = onUnpinApp,
-                    isAppDrawerVisible = isAppDrawerVisible,
-                    modifier = Modifier
-                        .then(if (currentPage == DockPage.Apps) Modifier.weight(1f) else Modifier)
-                        .animateContentSize()
-                )
-
-                MediaSection(
-                    isExpanded = currentPage == DockPage.Media,
-                    onExpand = { currentPage = DockPage.Media },
-                    mediaState = mediaState,
-                    isPermissionGranted = isMediaPermissionGranted,
-                    onPlayPause = onMediaPlayPause,
-                    onSkipNext = onMediaSkipNext,
-                    onRequestPermission = onOpenMediaPermission,
-                    modifier = Modifier
-                        .padding(end = mediaEndPadding)
-                        .then(if (currentPage == DockPage.Media) Modifier.weight(1f) else Modifier)
-                        .animateContentSize()
-                )
+            if (hideActionButton) {
+                Spacer(Modifier.width(dockDimensions.fabSize / 2))
             }
-        }
 
-        if (!hideActionButton) {
-            Spacer(Modifier.width(LargeMediumSpacer))
+            Box(
+                modifier = Modifier
+                    .height(dockDimensions.height)
+                    .weight(1f)
+                    .graphicsLayer(clip = false)
+                    .then(if (hazeState == null) Modifier.shadow(MediumElevation, CircleShape) else Modifier)
+                    .clip(CircleShape)
+                    .then(
+                        if (hazeState != null) {
+                            Modifier.hazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
+                        } else Modifier
+                    )
+                    .background(baseDockColor.copy(alpha = dockAlpha))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // Horizontal only. Each section already applies its own vertical padding in
+                        // dockSectionSize(); adding vertical padding here as well squeezed the
+                        // content out of the pill (the top gap was noticeably bigger than the
+                        // section spacing).
+                        .padding(horizontal = SmallPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MediumSpacer)
+                ) {
+                    val statusStartPadding by animateDpAsState(
+                        targetValue = if (currentPage == DockPage.Status) NoSpacing else MediumSpacing,
+                        label = "statusStartPadding"
+                    )
+                    val mediaEndPadding by animateDpAsState(
+                        targetValue = if (currentPage == DockPage.Media) NoSpacing else MediumSpacing,
+                        label = "mediaEndPadding"
+                    )
 
-            DockFab(
-                isAppDrawerVisible = isAppDrawerVisible,
-                alpha = fabAlpha,
-                hazeState = hazeState,
-                singleTapAction = fabSingleTapAction,
-                onClick = onFabClick,
-                onDoubleTap = onFabDoubleTap,
-                onLongPress = onFabLongPress,
-                onSwipeUp = onFabSwipeUp
-            )
-        } else {
-            Spacer(Modifier.width(DockFabSize / 2))
+                    StatusSection(
+                        isExpanded = currentPage == DockPage.Status,
+                        onExpand = { currentPage = DockPage.Status },
+                        notificationCount = notificationCount,
+                        calendarEventCount = calendarEventCount,
+                        currentTime = currentTime,
+                        currentDate = currentDate,
+                        weatherTemp = weatherTemp,
+                        weatherCondition = weatherCondition,
+                        progress = progress,
+                        isCharging = isCharging,
+                        onTimeClick = onTimeClick,
+                        onDateClick = onDateClick,
+                        onWeatherClick = onWeatherClick,
+                        modifier = Modifier
+                            .padding(start = statusStartPadding)
+                            .then(if (currentPage == DockPage.Status) Modifier.weight(1f) else Modifier)
+                            .animateContentSize()
+                    )
+
+                    AppsSection(
+                        isExpanded = currentPage == DockPage.Apps,
+                        onExpand = { currentPage = DockPage.Apps },
+                        onOpenDrawer = onFabClick,
+                        apps = apps,
+                        notifications = notifications,
+                        badgeType = badgeType,
+                        onAppClick = onAppClick,
+                        onPinApp = onPinApp,
+                        onReorderApp = onReorderApp,
+                        onUnpinApp = onUnpinApp,
+                        isAppDrawerVisible = isAppDrawerVisible,
+                        modifier = Modifier
+                            .then(if (currentPage == DockPage.Apps) Modifier.weight(1f) else Modifier)
+                            .animateContentSize()
+                    )
+
+                    MediaSection(
+                        isExpanded = currentPage == DockPage.Media,
+                        onExpand = { currentPage = DockPage.Media },
+                        mediaState = mediaState,
+                        isPermissionGranted = isMediaPermissionGranted,
+                        onPlayPause = onMediaPlayPause,
+                        onSkipNext = onMediaSkipNext,
+                        onRequestPermission = onOpenMediaPermission,
+                        modifier = Modifier
+                            .padding(end = mediaEndPadding)
+                            .then(if (currentPage == DockPage.Media) Modifier.weight(1f) else Modifier)
+                            .animateContentSize()
+                    )
+                }
+            }
+
+            if (!hideActionButton) {
+                Spacer(Modifier.width(LargeMediumSpacer))
+
+                DockFab(
+                    isAppDrawerVisible = isAppDrawerVisible,
+                    alpha = fabAlpha,
+                    hazeState = hazeState,
+                    singleTapAction = fabSingleTapAction,
+                    fabSize = dockDimensions.fabSize,
+                    onClick = onFabClick,
+                    onDoubleTap = onFabDoubleTap,
+                    onLongPress = onFabLongPress,
+                    onSwipeUp = onFabSwipeUp
+                )
+            } else {
+                Spacer(Modifier.width(dockDimensions.fabSize / 2))
+            }
         }
     }
 }
@@ -425,6 +533,7 @@ private fun DockFab(
     onLongPress: () -> Unit,
     onSwipeUp: () -> Unit,
     modifier: Modifier = Modifier,
+    fabSize: Dp = DockFabSize,
 ) {
     var verticalOffset by remember { mutableFloatStateOf(0f) }
     val animatedVerticalOffset by animateFloatAsState(
@@ -434,7 +543,7 @@ private fun DockFab(
     )
 
     val cornerRadius by animateDpAsState(
-        targetValue = if (isAppDrawerVisible) LargestSpacing else (DockFabSize / 2),
+        targetValue = if (isAppDrawerVisible) LargestSpacing else (fabSize / 2),
         label = "fabCornerRadius",
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
     )
@@ -447,7 +556,7 @@ private fun DockFab(
         tonalElevation = NoElevation,
         modifier = modifier
             .offset { IntOffset(0, animatedVerticalOffset.roundToInt()) }
-            .size(DockFabSize)
+            .size(fabSize)
             .graphicsLayer(clip = false)
             .then(if (hazeState == null) Modifier.shadow(MediumElevation, fabShape) else Modifier)
             .clip(fabShape)
@@ -501,7 +610,7 @@ private fun DockFab(
                 Icon(
                     imageVector = icon,
                     contentDescription = stringResource(R.string.toggle_apps),
-                    modifier = Modifier.size(BigSpacing)
+                    modifier = Modifier.size(fabSize * 0.5f)
                 )
             }
         }

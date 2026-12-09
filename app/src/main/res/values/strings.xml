@@ -37,6 +37,8 @@
     <string name="search">Search</string>
     <string name="advanced_search">Advanced Search</string>
     <string name="advanced_search_description">Include contacts, files and web results.</string>
+    <string name="infinite_scroll">Infinite Scrolling</string>
+    <string name="infinite_scroll_description">Wrap around from the last page to the first instead of stopping at the ends.</string>
     <string name="show_hidden_apps">Show Hidden Apps</string>
     <string name="show_hidden_apps_description">Show hidden apps in search results.</string>
     <string name="media">Media</string>
@@ -316,7 +318,12 @@
     <string name="hide_dock_widgets_description">Hide the dock when viewing the widget page</string>
     <string name="hide_dock_media">Hide dock on media page</string>
     <string name="hide_dock_media_description">Hide the dock when viewing the media player page</string>
-    <string name="hide_dock_app_drawer">Hide dock in app drawer</string>
+    <string name="dock_size">Dock Size</string>
+  <string name="dock_size_description">Scale the dock, its contents and its action button between 75% and 125%.</string>
+  <string name="dock_max_width">Maximum Dock Width</string>
+  <string name="dock_max_width_description">Cap how wide the dock may grow. Only noticeable once the screen is wider than the limit.</string>
+  <string name="dock_width_value">%1$d dp</string>
+  <string name="hide_dock_app_drawer">Hide dock in app drawer</string>
     <string name="hide_dock_app_drawer_description">Hide the dock when the app drawer is open, showing it only during drag and drop</string>
     <string name="app_removed_from_dock">%1$s removed from dock</string>
     <string name="undo">Undo</string>

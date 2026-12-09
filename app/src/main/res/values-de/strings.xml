@@ -36,6 +36,8 @@
     <string name="search">Suche</string>
     <string name="advanced_search">Erweiterte Suche</string>
     <string name="advanced_search_description">Kontakte, Dateien und Web-Ergebnisse einschließen.</string>
+    <string name="infinite_scroll">Endloses Wischen</string>
+    <string name="infinite_scroll_description">Von der letzten auf die erste Seite springen, statt an den Enden zu stoppen.</string>
     <string name="show_hidden_apps">Versteckte Apps anzeigen</string>
     <string name="show_hidden_apps_description">Versteckte Apps in Suchergebnissen anzeigen.</string>
     <string name="media">Medien</string>
@@ -314,7 +316,12 @@
     <string name="hide_dock_widgets_description">Blendet das Dock aus, wenn die Widget-Seite angezeigt wird</string>
     <string name="hide_dock_media">Dock auf der Medien-Seite ausblenden</string>
     <string name="hide_dock_media_description">Blendet das Dock aus, wenn die Media-Player-Seite angezeigt wird</string>
-    <string name="hide_dock_app_drawer">Dock im App-Drawer ausblenden</string>
+    <string name="dock_size">Dock-Größe</string>
+  <string name="dock_size_description">Skaliert das Dock, seine Inhalte und seine Aktions-Schaltfläche zwischen 75% und 125%.</string>
+  <string name="dock_max_width">Maximale Dock-Breite</string>
+  <string name="dock_max_width_description">Begrenzt, wie breit das Dock werden darf. Sichtbar erst, wenn der Bildschirm breiter als die Grenze ist.</string>
+  <string name="dock_width_value">%1$d dp</string>
+  <string name="hide_dock_app_drawer">Dock im App-Drawer ausblenden</string>
     <string name="hide_dock_app_drawer_description">Blendet das Dock im App-Drawer aus, außer beim Ziehen und Ablegen</string>
     <string name="app_removed_from_dock">%1$s vom Dock entfernt</string>
     <string name="undo">Rückgängig</string>

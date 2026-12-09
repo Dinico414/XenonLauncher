@@ -43,6 +43,8 @@ import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.util.AccessibilityUtils
 import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.quantizeClockSizeScale
+import com.xenonware.launcher.util.quantizeDockMaxWidth
+import com.xenonware.launcher.util.quantizeDockSizeScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -338,6 +340,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _pinEventList = MutableStateFlow(sharedPreferenceManager.pinEventList)
     val pinEventList: StateFlow<Boolean> = _pinEventList.asStateFlow()
 
+    private val _infiniteScroll = MutableStateFlow(sharedPreferenceManager.infiniteScroll)
+    val infiniteScroll: StateFlow<Boolean> = _infiniteScroll.asStateFlow()
+
+    private val _dockSizeScale = MutableStateFlow(sharedPreferenceManager.dockSizeScale)
+    val dockSizeScale: StateFlow<Float> = _dockSizeScale.asStateFlow()
+
+    private val _dockMaxWidth = MutableStateFlow(sharedPreferenceManager.dockMaxWidth)
+    val dockMaxWidth: StateFlow<Int> = _dockMaxWidth.asStateFlow()
+
     private val _hideDockScrolling = MutableStateFlow(sharedPreferenceManager.hideDockScrolling)
     val hideDockScrolling: StateFlow<Boolean> = _hideDockScrolling.asStateFlow()
 
@@ -545,6 +556,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             "clock_font" -> _clockFont.value = sharedPreferenceManager.clockFont
             "hide_at_a_glance" -> _hideAtAGlance.value = sharedPreferenceManager.hideAtAGlance
             "pin_event_list" -> _pinEventList.value = sharedPreferenceManager.pinEventList
+            "infinite_scroll" -> _infiniteScroll.value = sharedPreferenceManager.infiniteScroll
+            "dock_size_scale" -> _dockSizeScale.value = sharedPreferenceManager.dockSizeScale
+            "dock_max_width" -> _dockMaxWidth.value = sharedPreferenceManager.dockMaxWidth
             "hide_dock_scrolling" -> _hideDockScrolling.value = sharedPreferenceManager.hideDockScrolling
             "hide_dock_scrolling_only_small" -> _hideDockScrollingOnlySmall.value = sharedPreferenceManager.hideDockScrollingOnlySmall
             "hide_dock_widgets" -> _hideDockWidgets.value = sharedPreferenceManager.hideDockWidgets
@@ -765,6 +779,30 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setPinEventList(enabled: Boolean) {
         sharedPreferenceManager.pinEventList = enabled
         _pinEventList.value = enabled
+    }
+
+    fun setInfiniteScroll(enabled: Boolean) {
+        sharedPreferenceManager.infiniteScroll = enabled
+        _infiniteScroll.value = enabled
+    }
+
+    /**
+     * Sets the dock size. The value is snapped to a 10% step, so the stored scale and the slider
+     * thumb always agree.
+     */
+    fun setDockSizeScale(scale: Float) {
+        val snapped = quantizeDockSizeScale(scale)
+        sharedPreferenceManager.dockSizeScale = snapped
+        _dockSizeScale.value = snapped
+    }
+
+    /**
+     * Sets the widest the dock may grow, in dp. The value is snapped to the slider's 20dp step.
+     */
+    fun setDockMaxWidth(width: Int) {
+        val snapped = quantizeDockMaxWidth(width)
+        sharedPreferenceManager.dockMaxWidth = snapped
+        _dockMaxWidth.value = snapped
     }
 
     fun setHideDockScrolling(enabled: Boolean) {

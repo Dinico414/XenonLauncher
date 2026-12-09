@@ -119,7 +119,6 @@ import com.xenon.mylibrary.values.ExtraLargeSpacing
 import com.xenon.mylibrary.values.ExtraLargerCornerRadius
 import com.xenon.mylibrary.values.ExtraLargerSpacer
 import com.xenon.mylibrary.values.ExtraLargerSpacing
-import com.xenon.mylibrary.values.HugeBiggerSpacing
 import com.xenon.mylibrary.values.HugerSpacing
 import com.xenon.mylibrary.values.IconSizeLarge
 import com.xenon.mylibrary.values.LargeIconSize
@@ -152,12 +151,14 @@ import com.xenonware.launcher.ui.res.VisualizerConfig
 import com.xenonware.launcher.ui.res.VisualizerStyle
 import com.xenonware.launcher.ui.res.rememberVisualizerPalette
 import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
+import com.xenonware.launcher.ui.res.dock.DockHeight
 import com.xenonware.launcher.util.AudioSpectrumAnalyzer
 import com.xenonware.launcher.util.ColorUtils
 import com.xenonware.launcher.util.blockHorizontalPagerSwipe
 import com.xenonware.launcher.util.isSmallScreenDevice
 import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.openMediaApp
+import com.xenonware.launcher.util.scaledByDock
 import com.xenonware.launcher.util.shouldDisableLandscapeLayout
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -180,6 +181,8 @@ fun MediaPage(
     onSkipPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
     isDockVisible: Boolean = true,
+    /** User preference for the dock size, so this page reserves the right amount of space. */
+    dockSizeScale: Float = 1f,
     /** LauncherViewModel.audioAnalyzer when RECORD_AUDIO is granted, else null (synthetic pulse). */
     audioAnalyzer: AudioSpectrumAnalyzer? = null,
     /** Whether this page is the current pager page; pauses the visualizer's frame loop otherwise. */
@@ -240,8 +243,9 @@ fun MediaPage(
         val layoutDirection = LocalLayoutDirection.current
         val endPadding = safeDrawingPadding.calculateEndPadding(layoutDirection).coerceAtLeast(LargestPadding)
         val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        // 72dp (dock) + 8dp (dock padding) + 8dp (gap) + 4dp (to match widget vertical padding)
-        val dockAreaHeight = if (isDockVisible) HugeBiggerSpacing + navBarHeight + MediumSpacing + MediumSpacing + SmallSpacing else navBarHeight + LargestSpacing
+        // Stack height + dock padding + gap + widget vertical padding. The dock height comes from the
+        // user's size preference so a rescaled dock never overlaps this page.
+        val dockAreaHeight = if (isDockVisible) DockHeight.scaledByDock(dockSizeScale) + navBarHeight + MediumSpacing + MediumSpacing + SmallSpacing else navBarHeight + LargestSpacing
 
         val appNameLabel = stringResource(R.string.media)
         val appName = remember(mediaState.packageName, appNameLabel) {

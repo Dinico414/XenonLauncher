@@ -58,6 +58,53 @@ object PerfLog {
             }
         }
     }
+
+    private val pageNames = arrayOf("media", "home", "widget")
+
+    /** Name of a pager page by its real (non-repeat) index. */
+    fun pageName(realIndex: Int): String = pageNames[realIndex.mod(pageNames.size)]
+
+    /**
+     * Records which page the pager has landed on. Useful on its own, but mainly it labels the
+     * swings logged by [swing] so a slow transition can be tied to the pair of pages involved.
+     */
+    fun pageSettled(realIndex: Int) {
+        if (!enabled) return
+        settledPage = realIndex.mod(pageNames.size)
+        Log.d(TAG, "settled on '${pageName(settledPage)}'")
+    }
+
+    /**
+     * Logs a completed pager swing together with its cost.
+     *
+     * The generic watchdog can only say that the main thread stalled; it cannot say which
+     * transition the stall belonged to. Because the looping pager repeats the same three screens,
+     * the interesting cases (widget <-> media, which only exist across the wrap) are invisible in a
+     * plain stack sample, so the pair of pages is logged next to the timing.
+     *
+     * [frameCount] is the number of root relayouts observed during the swing: a count far above the
+     * frame budget means the pages were being re-measured repeatedly, which is the usual cause of a
+     * heavy crossing. A high [maxFrameMs] points at a single pathological pass instead.
+     */
+    fun swing(
+        fromReal: Int,
+        toReal: Int,
+        durationMs: Long,
+        frames: Int,
+        droppedFrames: Int,
+        worstFrameMs: Long
+    ) {
+        if (!enabled) return
+        val pair = "${pageName(fromReal)} -> ${pageName(toReal)}"
+        Log.w(
+            TAG,
+            "swing $pair: ${durationMs}ms, frames=$frames, dropped=$droppedFrames, " +
+                "worst frame=${worstFrameMs}ms"
+        )
+    }
+
+    @Volatile
+    private var settledPage: Int = 1
 }
 
 /**

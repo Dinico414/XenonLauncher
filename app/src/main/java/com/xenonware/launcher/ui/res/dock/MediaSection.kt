@@ -335,7 +335,8 @@ private fun MediaSectionContent(
             } else 0f
 
             Box(
-                contentAlignment = Alignment.Center, modifier = Modifier.size(ExtraBigBiggerSpacing)
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(ExtraBigBiggerSpacing)
             ) {
                 CircularProgressIndicator(
                     progress = { progress },
@@ -469,7 +470,10 @@ private fun MediaSectionContent(
                     shape = RoundedCornerShape(playRadius),
                     color = colorScheme.primaryContainer,
                     contentColor = colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(width = BigSpacing, height = BiggestBiggerSpacing)
+                    modifier = Modifier.size(
+                        width = BigSpacing,
+                        height = BiggestBiggerSpacing
+                    )
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -484,7 +488,8 @@ private fun MediaSectionContent(
 
                 IconButton(
                     onClick = onSkipNext, modifier = Modifier.size(
-                        width = LargeMediumIconSize, height = BiggestBiggerSpacing
+                        width = LargeMediumIconSize,
+                        height = BiggestBiggerSpacing
                     )
                 ) {
                     Icon(

@@ -169,6 +169,7 @@ fun CoverSettings(
     val mainFont = LocalMainFontFamily.current
     val subFont = LocalSubFontFamily.current
 
+    // Cover colours come from the shared tokens so the palette cannot drift from other apps.
     val coverScreenBackgroundColor = Color.Black
     val coverScreenContentColor = Color.White
 

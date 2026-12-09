@@ -68,6 +68,8 @@ import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.util.AudioSpectrumAnalyzer
 import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.ColorUtils
+import com.xenonware.launcher.util.quantizeDockMaxWidth
+import com.xenonware.launcher.util.quantizeDockSizeScale
 import com.xenonware.launcher.util.generateCustomIcon
 import com.xenonware.launcher.util.getIconPackMap
 import com.xenonware.launcher.util.loadIconFromPack
@@ -297,6 +299,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             "clock_font" -> _clockFont.value = prefManager.clockFont
             "hide_at_a_glance" -> _hideAtAGlance.value = prefManager.hideAtAGlance
             "pin_event_list" -> _pinEventList.value = prefManager.pinEventList
+            "infinite_scroll" -> _infiniteScroll.value = prefManager.infiniteScroll
+            "dock_size_scale" -> _dockSizeScale.value = prefManager.dockSizeScale
+            "dock_max_width" -> _dockMaxWidth.value = prefManager.dockMaxWidth
             "hide_dock_scrolling" -> _hideDockScrolling.value = prefManager.hideDockScrolling
             "hide_dock_scrolling_only_small" -> _hideDockScrollingOnlySmall.value = prefManager.hideDockScrollingOnlySmall
             "hide_dock_widgets" -> _hideDockWidgets.value = prefManager.hideDockWidgets
@@ -459,6 +464,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefManager.pinEventList = enabled
         _pinEventList.value = enabled
     }
+
+    private val _infiniteScroll = MutableStateFlow(prefManager.infiniteScroll)
+    val infiniteScroll: StateFlow<Boolean> = _infiniteScroll
+
+    fun setInfiniteScroll(enabled: Boolean) {
+        prefManager.infiniteScroll = enabled
+        _infiniteScroll.value = enabled
+    }
+
+    private val _dockSizeScale = MutableStateFlow(prefManager.dockSizeScale)
+    val dockSizeScale: StateFlow<Float> = _dockSizeScale
+
+    private val _dockMaxWidth = MutableStateFlow(prefManager.dockMaxWidth)
+    val dockMaxWidth: StateFlow<Int> = _dockMaxWidth
 
     private val _hideDockScrolling = MutableStateFlow(prefManager.hideDockScrolling)
     val hideDockScrolling: StateFlow<Boolean> = _hideDockScrolling

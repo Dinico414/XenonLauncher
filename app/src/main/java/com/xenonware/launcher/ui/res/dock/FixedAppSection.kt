@@ -196,6 +196,8 @@ fun FixedAppSection(
         notifications.groupBy { it.packageName }
     }
 
+    // `density` here is the dock's scaled density, so roundToPx() already applies the dock scale.
+    // That keeps the gesture thresholds in sync with the rendered sizes automatically.
     val spacingPx = with(density) { ItemSpacing.roundToPx().toFloat() }
     val fallbackItemPx = with(density) { ItemSize.roundToPx().toFloat() }
     val pitchPx = fallbackItemPx + spacingPx

@@ -5,7 +5,10 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.xenonware.launcher.model.AppOverride
 import com.xenonware.launcher.util.ClockFont
+import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.quantizeClockSizeScale
+import com.xenonware.launcher.util.quantizeDockMaxWidth
+import com.xenonware.launcher.util.quantizeDockSizeScale
 import org.json.JSONObject
 
 class SharedPreferenceManager(context: Context) {
@@ -223,6 +226,32 @@ class SharedPreferenceManager(context: Context) {
     var pinEventList: Boolean
         get() = prefs.getBoolean("pin_event_list", false)
         set(value) = prefs.edit { putBoolean("pin_event_list", value) }
+
+    /**
+     * When enabled, the home pages wrap around instead of stopping at the first and last one, so
+     * swiping past the widget page returns to the media page and vice versa.
+     */
+    var infiniteScroll: Boolean
+        get() = prefs.getBoolean("infinite_scroll", false)
+        set(value) = prefs.edit { putBoolean("infinite_scroll", value) }
+
+    /**
+     * Size of the dock pill, its contents and its action button as a multiplier of the stock size.
+     * 1.0 is the stock size; the slider goes from 0.75 to 1.25 in 5% steps. Values are snapped to a slider step
+     * on read as well as on write, so a value written by an older build (or by hand) can never
+     * leave the slider sitting between two stops.
+     */
+    var dockSizeScale: Float
+        get() = quantizeDockSizeScale(prefs.getFloat("dock_size_scale", 1f))
+        set(value) = prefs.edit { putFloat("dock_size_scale", quantizeDockSizeScale(value)) }
+
+    /**
+     * The widest the dock pill is allowed to grow, in dp. Wider screens (landscape, tablets) cap the
+     * pill here so it never stretches edge to edge.
+     */
+    var dockMaxWidth: Int
+        get() = quantizeDockMaxWidth(prefs.getInt("dock_max_width", DEFAULT_DOCK_MAX_WIDTH))
+        set(value) = prefs.edit { putInt("dock_max_width", quantizeDockMaxWidth(value)) }
 
     var hideDockScrolling: Boolean
         get() = prefs.getBoolean("hide_dock_scrolling", false)

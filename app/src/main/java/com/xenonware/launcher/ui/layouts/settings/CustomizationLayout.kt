@@ -67,6 +67,7 @@ fun CustomizationLayout(
         val density = LocalDensity.current
         val appHeight = with(density) { windowInfo.containerSize.height.toDp() }
 
+        // The expand rule is shared so every Xenon app agrees on it.
         val isAppBarExpandable = when (layoutType) {
             LayoutType.COVER -> false
             LayoutType.SMALL -> false
