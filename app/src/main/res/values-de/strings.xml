@@ -105,6 +105,8 @@
     <string name="experimental_options_description">Aktiviere experimentelle Einstellungen und Funktionen.</string>
     <string name="experimental_widget_adjustments">Experimentelle Widget-Anpassungen</string>
     <string name="experimental_widget_adjustments_description">Entferne Widget-Abstände und aktiviere 3-Finger-Long-Press zum Zurücksetzen.</string>
+    <!-- Der Experimental-Block hat keine Überschrift, der Hinweis gehört deshalb in den Titel. -->
+    <string name="widget_adjustments_experimental_title">Widget-Anpassung\n(Experimentell)</string>
     <string name="experimental_widget_reset">Experimentelle Widget-Einstellungen zurückgesetzt &amp; deaktiviert.</string>
     <string name="open_file">Datei öffnen</string>
     <string name="search_history">Suchverlauf</string>

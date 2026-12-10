@@ -173,12 +173,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val prefManager = SharedPreferenceManager(application)
 
-    // ---------------------------------------------------------------------------------
-    // Lifecycle / performance state.
-    // Declared BEFORE init {}: Kotlin runs initializers in textual order, so anything
-    // declared after init would be reset (or still null) while init is using it.
-    // ---------------------------------------------------------------------------------
-
     private val cache = LauncherCache(application)
 
     /** finishInitialization() must run exactly once per ViewModel. */
@@ -393,6 +387,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _widgets = MutableStateFlow<List<WidgetItem>>(emptyList())
     val widgets: StateFlow<List<WidgetItem>> = _widgets
+
+    private val _widgetPage = MutableStateFlow(prefManager.widgetPage.coerceAtLeast(0))
+    val widgetPage: StateFlow<Int> = _widgetPage
 
     private val _installedWidgets = MutableStateFlow<Map<AppWidgetGroup, List<WidgetPickerItemData>>>(emptyMap())
     val installedWidgets: StateFlow<Map<AppWidgetGroup, List<WidgetPickerItemData>>> = _installedWidgets
@@ -1692,6 +1689,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } else {
             prefManager.widgetColumnsPortrait = cols
         }
+    }
+
+    fun setWidgetPage(page: Int) {
+        val safePage = page.coerceAtLeast(0)
+        if (_widgetPage.value == safePage) return
+        _widgetPage.value = safePage
+        prefManager.widgetPage = safePage
     }
 
     fun setAdvancedSearchEnabled(enabled: Boolean) {

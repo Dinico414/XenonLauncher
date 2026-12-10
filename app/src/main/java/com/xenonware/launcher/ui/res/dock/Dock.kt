@@ -61,9 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -105,7 +105,6 @@ import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.dockWidthCapDp
 import com.xenonware.launcher.util.sanitizeDockSizeScale
-import com.xenonware.launcher.util.scaledByDock
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -119,10 +118,7 @@ internal val DockHeight = HugeBiggerSpacing
 internal val DockFabSize = HugerSpacing
 internal val DockCollapsedSectionWidth = BiggestSpacing
 
-/**
- * Every dock dimension the user can scale, resolved once from the size preference so the pill, its
- * sections and the action button all grow together instead of drifting apart.
- */
+
 internal data class DockDimensions(
     val height: Dp,
     val fabSize: Dp,
@@ -140,13 +136,7 @@ internal fun rememberDockDimensions(
     val windowInfo = LocalWindowInfo.current
     val screenWidth = with(baseDensity) { windowInfo.containerSize.width.toDp() }
 
-    // These are the *unscaled* stock dimensions. DockPill both provides a scaled LocalDensity AND
-    // consumes these values inside it, so the scale is applied exactly once when they are resolved.
-    //
-    // `maxWidth` is resolved in **dock dp**, not screen dp: the pill is rendered with a Density
-    // scaled by the size preference, so a 400dp screen offers 500 dock dp at 80%. Clamping the
-    // user's cap against the screen width first (in screen dp) made the cap a no-op on phones,
-    // because a 400dp-wide screen can never be wider than the 320dp minimum.
+
     return remember(dockSizeScale, dockMaxWidth, screenWidth) {
         DockDimensions(
             height = DockHeight,
@@ -157,42 +147,19 @@ internal fun rememberDockDimensions(
     }
 }
 
-/**
- * IME height threshold separating the word-suggestion strip from a full software keyboard.
- * With a hardware keyboard driving input only the suggestion bar shows (~40-56dp), while a full
- * on-screen keyboard is much taller (~200dp+). Anything above this is treated as the software
- * keyboard being in use.
- */
+
 private val SuggestionStripMaxHeight = 200.dp
 
 internal val DockSectionShape = RoundedCornerShape(MassiveCornerRadius)
 
-/**
- * The dock size multiplier, published by [DockPill] so the individual sections can scale their own
- * collapsed widths without every call site having to thread the preference through.
- */
 internal val LocalDockSizeScale = compositionLocalOf { 1f }
 
-/**
- * A [Density] whose dp/sp conversions are multiplied by [scale].
- *
- * Providing this through `LocalDensity` is what makes the *entire* dock content uniform: every
- * `Modifier.padding(8.dp)`, `14.sp` text and icon `size(24.dp)` inside the pill is measured against
- * this density, so changing the dock size multiplies all of them at once. Nothing inside the dock
- * needs to opt in, and newly added dp/sp values scale for free.
- *
- * `fontScale` is scaled too, so text grows with the dock rather than staying at system scale.
- */
 private class ScaledDockDensity(
     base: Density,
     private val scale: Float,
 ) : Density {
     override val density: Float = base.density * scale
     override val fontScale: Float = base.fontScale * scale
-
-    // These MUST be implemented explicitly. Kotlin's `Density by base` delegates the interface's
-    // default implementations (Dp.toPx, Int.toDp, ...) to `base`, which read `base.density` -- so
-    // the override above would be silently ignored and every dp/sp would stay unscaled.
     override fun Dp.toPx(): Float = value * density
     override fun Dp.roundToPx(): Int = (value * density).roundToInt()
 
@@ -213,8 +180,7 @@ internal fun Modifier.dockSectionSize(
     isExpanded: Boolean,
     collapsedWidth: Dp = DockCollapsedSectionWidth
 ): Modifier {
-    // Plain dp throughout: DockPill provides a scaled LocalDensity, so these resolve to the
-    // dock's scaled size without any manual multiplication.
+
     val verticalPadding by animateDpAsState(
         targetValue = if (isExpanded) SmallPadding else LargeMediumPadding,
         label = "dockSectionPadding"
@@ -246,10 +212,6 @@ private fun rememberDockBottomPadding(
 
     val orientationOk = !dockSafeDrawImePortraitOnly || !isLandscape
 
-    // With the "hardware keyboard" option: when a hardware keyboard is connected we always move
-    // for the keyboard, UNLESS a full software keyboard is shown. A full software keyboard makes
-    // the IME inset tall (> SuggestionStripMaxHeight); a small inset means only the suggestion
-    // strip is visible and the hardware keyboard is driving input.
     val imeIsFullSoftwareKeyboard = imePadding > SuggestionStripMaxHeight
     val keyboardOk = if (dockSafeDrawImeHardwareKeyboardOnly) {
         hasHardwareKeyboard && !imeIsFullSoftwareKeyboard
@@ -313,25 +275,19 @@ fun DockPill(
     onPinApp: (String, Int) -> Unit = { _, _ -> },
     onReorderApp: (Int, Int) -> Unit = { _, _ -> },
 ) {
-    // Scaled pill/FAB dimensions plus the user's cap on how wide the dock may grow.
     val dockDimensions = rememberDockDimensions(
         dockSizeScale = dockSizeScale,
         dockMaxWidth = dockMaxWidth
     )
-    // Published below via LocalDockSizeScale; every dp/sp inside the pill multiplies by this.
     val contentScale = sanitizeDockSizeScale(dockSizeScale)
 
     var currentPage by remember { mutableStateOf(DockPage.Apps) }
 
     val appContext = LocalContext.current
 
-    // Number-key shortcuts are handled only while the dock itself holds focus. When a text
-    // field (app-drawer search bar, notification reply) owns focus, keys are delivered to that
-    // field instead, so the dock never sees them and typed digits stay in the text field.
     val dockFocusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        // Claim focus on first composition so number keys work without an initial tap, but never
-        // steal it away later: if a text field takes focus we simply stop receiving events.
+
         runCatching { dockFocusRequester.requestFocus() }
     }
 
@@ -367,13 +323,15 @@ fun DockPill(
     val baseDockColor = colorScheme.surfaceContainer
     val bottomPadding = rememberDockBottomPadding(dockSafeDrawIme, dockSafeDrawImePortraitOnly, dockSafeDrawImeHardwareKeyboardOnly)
 
-    // Publish a *scaled density* to the entire dock: every dp/sp inside resolves against it, so
-    // all spacing, padding, icon sizes, font sizes and radii scale together. This is what makes
-    // "75%" mean everything is 75%, and it automatically covers any dp/sp added later.
     val baseDensity = LocalDensity.current
     val scaledDensity = remember(baseDensity, contentScale) {
         ScaledDockDensity(baseDensity, contentScale)
     }
+
+    val sidePaddingPx = with(baseDensity) { LargestPadding.toPx() }
+    val bottomPaddingPx = with(baseDensity) { bottomPadding.toPx() }
+    val screenSidePadding = with(scaledDensity) { sidePaddingPx.toDp() }
+    val screenBottomPadding = with(scaledDensity) { bottomPaddingPx.toDp() }
 
     CompositionLocalProvider(
         LocalDockSizeScale provides contentScale,
@@ -381,11 +339,12 @@ fun DockPill(
     ) {
         Row(
             modifier = modifier
-                // Width cap, expressed in dock dp so it is measured against the scaled density
-                // below. Bounded by the incoming constraints, which are the *screen* width, so the
-                // pill can never grow past the window no matter how the scale changes.
                 .widthIn(max = dockDimensions.maxWidth)
-                .padding(bottom = bottomPadding, start = LargestPadding, end = LargestPadding)
+                .padding(
+                    bottom = screenBottomPadding,
+                    start = screenSidePadding,
+                    end = screenSidePadding
+                )
                 .then(numberKeyModifier)
                 .pointerInput(isAppDrawerVisible, onFabClick) {
                     var totalVerticalDrag = 0f
@@ -399,8 +358,6 @@ fun DockPill(
                     )
                 }
                 .pointerInput(Unit) {
-                    // Consume horizontal drags to prevent them from reaching the HorizontalPager
-                    // behind the dock. LazyRow children will still get them first.
                     detectHorizontalDragGestures { _, _ -> }
                 }
                 .clickable(
@@ -431,10 +388,6 @@ fun DockPill(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        // Horizontal only. Each section already applies its own vertical padding in
-                        // dockSectionSize(); adding vertical padding here as well squeezed the
-                        // content out of the pill (the top gap was noticeably bigger than the
-                        // section spacing).
                         .padding(horizontal = SmallPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MediumSpacer)
@@ -626,13 +579,6 @@ private fun DockFab(
 /* Number-key dock shortcuts                                               */
 /* ---------------------------------------------------------------------- */
 
-/**
- * Handles a single number key (0-9) pressed while the dock holds focus and performs the action
- * mapped to the currently expanded panel.
- *
- * Keys are only consumed when they actually trigger something, so other handlers/typing keep
- * working for anything we do not act on. Returns true when the event was handled.
- */
 private fun handleDockNumberKey(
     event: KeyEvent,
     currentPage: DockPage,
@@ -675,7 +621,6 @@ private fun handleDockNumberKey(
         }
     }
 
-    // Keys 2-7: launch a pinned dock app when the Apps panel is open, otherwise switch panels.
     val appIndex = numberToAppIndex(event.key) ?: return false
     return when (currentPage) {
         DockPage.Apps -> {
@@ -691,7 +636,6 @@ private fun handleDockNumberKey(
     }
 }
 
-/** Maps Key.Two..Key.Seven to a zero-based dock app index (0..5), or null for other keys. */
 private fun numberToAppIndex(key: Key): Int? = when (key) {
     Key.Two -> 0
     Key.Three -> 1
@@ -702,6 +646,5 @@ private fun numberToAppIndex(key: Key): Int? = when (key) {
     else -> null
 }
 
-/** Matches the key used elsewhere when launching a dock app (see FixedAppSection). */
 private fun appKeyOf(app: AppInfo): String =
     if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName

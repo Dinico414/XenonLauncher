@@ -120,11 +120,11 @@ import com.xenonware.launcher.util.LocalDragDropState
 import com.xenonware.launcher.util.PerfLog
 import com.xenonware.launcher.util.WidgetConfig
 import com.xenonware.launcher.util.WidgetHostHolder
-import com.xenonware.launcher.util.rememberWidgetHost
 import com.xenonware.launcher.util.WindowBlurBehind
 import com.xenonware.launcher.util.createCustomFontFamily
 import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.rememberBlurAvailable
+import com.xenonware.launcher.util.rememberWidgetHost
 import com.xenonware.launcher.util.subFontFamily
 import com.xenonware.launcher.viewmodel.CalendarEvent
 import com.xenonware.launcher.viewmodel.CalendarInfo
@@ -137,13 +137,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
-/**
- * Accumulates frame timing across one pager swing.
- *
- * A frame taking more than [BUDGET_MS] means the main thread missed its slot at 60Hz, i.e. the
- * transition dropped that frame. That is the number that diagnoses a heavy crossing; the swing's
- * wall-clock duration does not, because Pager's settle animation always takes about the same time.
- */
 private class FrameStats {
     var frames = 0
         private set
@@ -171,16 +164,16 @@ private class FrameStats {
         if (ms > BUDGET_MS) dropped++
     }
 
-    /** Ends the current run, so the gap before the next swing is not counted as a dropped frame. */
     fun idle() {
         lastNanos = 0L
     }
 
     private companion object {
-        /** 16.6ms at 60Hz, plus a little slack for VSync jitter. */
         const val BUDGET_MS = 20L
     }
 }
+
+private const val MAX_ANIMATED_PAGE_JUMP = 3
 
 class MainActivity : ComponentActivity() {
     private val viewModel: LauncherViewModel by viewModels()
@@ -308,34 +301,32 @@ class MainActivity : ComponentActivity() {
             fun realPage(physical: Int): Int? =
                 if (pagerState.pageCount <= 0) null
                 else physical.mod(screenCount)
+            fun navigateTo(targetPage: Int) {
+                scope.launch {
+                    val current = pagerState.currentPage
+                    if (targetPage == current) return@launch
+                    if (kotlin.math.abs(targetPage - current) > MAX_ANIMATED_PAGE_JUMP) {
+                        val direction = if (targetPage > current) 1 else -1
+                        pagerState.scrollToPage(targetPage - direction)
+                    }
+                    pagerState.animateScrollToPage(targetPage)
+                }
+            }
 
             LaunchedEffect(pagerState.currentPage) {
                 currentPagerPage = realPage(pagerState.currentPage) ?: homePageIndex
             }
 
-            // No renormalisation step. This is deliberate: correcting the index after a wrap is
-            // what produced the jump, because it replaced the page just shown with a separately
-            // composed copy. Remember where the user is only so that switching the preference off
-            // can return them to the right page.
             LaunchedEffect(pagerState.settledPage, infiniteScroll) {
                 if (infiniteScroll) pageBeforeLoop = pagerState.settledPage.mod(screenCount)
             }
 
             LaunchedEffect(infiniteScroll) {
                 if (!infiniteScroll) {
-                    // Only on the way out: with looping off there are three pages, so the index has
-                    // to be folded back into that range once. Enabling it needs no correction, the
-                    // pager is simply allowed to run.
                     pagerState.scrollToPage(pageBeforeLoop)
                 }
             }
 
-            // One frame-timing sampler for the whole screen. It only measures while a swing is in
-            // flight, so the sampling cost is confined to the transition being investigated.
-            //
-            // Frame intervals are the meaningful signal: the swing duration only reports how long
-            // Pager's own settle animation runs (~600ms every time, whatever the content), whereas
-            // these say whether the main thread actually kept up while it ran.
             val frameStats = remember { FrameStats() }
             LaunchedEffect(pagerState) {
                 while (true) {
@@ -377,7 +368,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         page
                     }
-                    pagerState.animateScrollToPage(target)
+                    navigateTo(target)
                 }
             }
             DisposableEffect(pagerState, isAppDrawerVisible) {
@@ -394,18 +385,14 @@ class MainActivity : ComponentActivity() {
 
                     when (action) {
                         HomeKeyAction.PageLeft -> {
-                            scope.launch {
-                                val target = if (infiniteScroll) pagerState.currentPage - 1
-                                else (pagerState.currentPage - 1).coerceAtLeast(0)
-                                if (target != pagerState.currentPage) pagerState.animateScrollToPage(target)
-                            }
+                            val target = if (infiniteScroll) pagerState.currentPage - 1
+                            else (pagerState.currentPage - 1).coerceAtLeast(0)
+                            navigateTo(target)
                         }
                         HomeKeyAction.PageRight -> {
-                            scope.launch {
-                                val target = if (infiniteScroll) pagerState.currentPage + 1
-                                else (pagerState.currentPage + 1).coerceAtMost(pagerState.pageCount - 1)
-                                if (target != pagerState.currentPage) pagerState.animateScrollToPage(target)
-                            }
+                            val target = if (infiniteScroll) pagerState.currentPage + 1
+                            else (pagerState.currentPage + 1).coerceAtMost(pagerState.pageCount - 1)
+                            navigateTo(target)
                         }
                         HomeKeyAction.OpenDrawer -> viewModel.setAppDrawerVisible(true)
                         HomeKeyAction.OpenNotifications -> openNotifications(this@MainActivity)
@@ -416,9 +403,7 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 homePageIndex
                             }
-                            if (target != pagerState.currentPage) {
-                                scope.launch { pagerState.animateScrollToPage(target) }
-                            }
+                            navigateTo(target)
                         }
                         null -> return@handler false
                     }
@@ -431,7 +416,6 @@ class MainActivity : ComponentActivity() {
 
             val relativePage: () -> Float = {
                 if (infiniteScroll) {
-                    // Int-space fold, for the same precision reason as pagePosition above.
                     val base = pagerState.currentPage.mod(3)
                     (base + pagerState.currentPageOffsetFraction + 3f) % 3f
                 } else {
@@ -838,9 +822,6 @@ fun LauncherScreen(
     val windowWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
     val pagePosition: () -> Float = {
         if (infiniteScroll) {
-            // Folded in Int space first. The looping index runs into the billions, where a Float
-            // has a ulp of about 64, so doing the modulo on the float sum would silently lose all
-            // precision and scramble the animation.
             val base = pagerState.currentPage.mod(3)
             (base + pagerState.currentPageOffsetFraction + 3f) % 3f
         } else {
@@ -879,7 +860,13 @@ fun LauncherScreen(
             val home = LauncherViewModel.HOME_PAGE_INDEX
             val target = if (infiniteScroll) current - current.mod(3) + home else home
             if (target != current) {
-                scope.launch { pagerState.animateScrollToPage(target) }
+                scope.launch {
+                    if (kotlin.math.abs(target - current) > MAX_ANIMATED_PAGE_JUMP) {
+                        val direction = if (target > current) 1 else -1
+                        pagerState.scrollToPage(target - direction)
+                    }
+                    pagerState.animateScrollToPage(target)
+                }
             }
         }
     }
@@ -919,9 +906,6 @@ fun LauncherScreen(
     }
 
     val blurAvailable = rememberBlurAvailable() && blurSetting && !showBootWelcome
-
-    // Quantised to six steps on purpose: WindowBlurBehind re-applies a blur to the whole window
-    // whenever this value changes, so it must not track the swipe continuously.
     val windowBlurRadiusPx by remember(showBootWelcome) {
         derivedStateOf {
             val mediaBlur = (2f * mediaProgress()).coerceIn(0f, 1f)
@@ -992,14 +976,6 @@ fun LauncherScreen(
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.fillMaxSize(),
-                            // Keep all three real pages alive. With only one neighbour kept, the
-                            // widget page began composing *during* a media -> notification swipe,
-                            // and inflating/measuring hosted widget views (which are plain
-                            // android Views, six LinearLayouts deep) blocked the main thread for
-                            // ~400ms right in the middle of the transition. Paying that cost once
-                            // at startup is far better than paying it during every swipe.
-                            // With looping on the page count is nine and the same three screens
-                            // are repeated, so a wide window would compose duplicates: stay narrow.
                             beyondViewportPageCount = if (infiniteScroll) 1 else 2,
                             userScrollEnabled = !dragDropState.isDragging
                         ) { physicalPage ->
@@ -1017,10 +993,6 @@ fun LauncherScreen(
                                         isDarkTheme = isDarkTheme,
                                         isDockVisible = !isDockHiddenByMediaPage,
                                         dockSizeScale = dockSizeScale,
-                                        // Stops the visualizer's per-frame loop once media is no
-                                        // longer the settled page. Without this it kept animating
-                                        // at full rate while swiping away, which is what made the
-                                        // departure from the media page stutter.
                                         isVisible = pagerState.currentPage.mod(3) == 0,
                                         onOpenSettings = { viewModel.openNotificationAccessSettings() },
                                         onTogglePlayPause = { viewModel.togglePlayPause() },
@@ -1071,13 +1043,6 @@ fun LauncherScreen(
                                         .zIndex(0f)
                                         .clipToBounds()
                                         .graphicsLayer {
-                                            // Measured from this page's own slot. A shared
-                                            // "distance from media" looked like a finished
-                                            // animation on the wrap, because the position jumps
-                                            // there, so the card never actually moved.
-                                            // Only meaningful while looping: without the extra
-                                            // pages there is no widget -> media leg to animate, and
-                                            // the raw index never passes 2.
                                             val p = if (infiniteScroll) {
                                                 pagePosition().let { q -> (q - 2f).coerceIn(0f, 1f) }
                                             } else {
@@ -1089,12 +1054,15 @@ fun LauncherScreen(
                                             alpha = 1f - p
                                         }
                                 ) {
+                                    val ownsWidgetViews = !infiniteScroll ||
+                                        kotlin.math.abs(physicalPage - pagerState.currentPage) <= 1
                                     WidgetPage(
                                         viewModel = viewModel,
                                         isDockVisible = !isDockHiddenByWidgetPage,
                                         dockSizeScale = dockSizeScale,
                                         onOpenSettings = onOpenSettings,
-                                        widgetHost = widgetHost
+                                        widgetHost = widgetHost,
+                                        ownsWidgetViews = ownsWidgetViews
                                     )
                                 }
                             }

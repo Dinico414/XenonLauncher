@@ -498,7 +498,7 @@ fun CustomizationItems(
                         tint = tileSubtitleColor
                     )
                 },
-                shape = tileShapeOverride ?: topShape,
+                shape = tileShapeOverride ?: middleShape,
                 backgroundColor = tileBackgroundColor,
                 contentColor = tileContentColor,
                 subtitleColor = tileSubtitleColor,
@@ -1363,7 +1363,7 @@ fun CustomizationItems(
         // --- Dock Tweaks ---
         Column {
             var dockIndex = 0
-            val totalDockItems = 6
+            val totalDockItems = 5
 
             fun getDockShape(index: Int): Shape {
                 return tileShapeOverride ?: when {
@@ -1626,7 +1626,7 @@ fun CustomizationItems(
             Spacer(Modifier.height(actualOuterGroupSpacing))
             Column {
                 SettingsSwitchTile(
-                    title = stringResource(string.experimental_widget_adjustments),
+                    title = stringResource(string.widget_adjustments_experimental_title),
                     subtitle = stringResource(string.experimental_widget_adjustments_description),
                     checked = experimentalWidgetAdjustmentsEnabled,
                     onCheckedChange = { viewModel.setExperimentalWidgetAdjustmentsEnabled(it) },
@@ -1650,14 +1650,6 @@ fun CustomizationItems(
     }
 }
 
-/**
- * The recessed card the dock sliders sit in, matching the standalone option cards used elsewhere in
- * the dock group (for example "Only in landscape").
- *
- * Deliberately not clickable: this only groups controls, so a click handler would swallow touches
- * aimed at the sliders. The outer spacing belongs to the parent `Column`, so the card lines up with
- * the tile's own content inset.
- */
 @Composable
 private fun DockSliderContainer(
     modifier: Modifier = Modifier,

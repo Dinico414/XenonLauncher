@@ -78,6 +78,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,11 +150,11 @@ import com.xenonware.launcher.ui.res.WidgetSelectorDialog
 import com.xenonware.launcher.ui.res.dock.DockHeight
 import com.xenonware.launcher.util.InteractiveAppWidgetHostView
 import com.xenonware.launcher.util.WidgetConfig
+import com.xenonware.launcher.util.WidgetHostHolder
 import com.xenonware.launcher.util.findActivity
 import com.xenonware.launcher.util.isReconfigurable
 import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.needsConfigOnAdd
-import com.xenonware.launcher.util.WidgetHostHolder
 import com.xenonware.launcher.util.rememberWidgetHost
 import com.xenonware.launcher.util.scaledByDock
 import com.xenonware.launcher.viewmodel.LauncherViewModel
@@ -182,14 +183,8 @@ fun WidgetPage(
     onOpenSettings: () -> Unit,
     isDockVisible: Boolean = true,
     dockSizeScale: Float = 1f,
-    /**
-     * Widget host shared by every copy of this screen. With infinite scrolling the launcher composes
-     * this page more than once; each copy calling [rememberWidgetHost] armed a second
-     * AppWidgetHost on the same host id and inflated its own copy of every widget, so the same
-     * RemoteViews were created and measured two or three times over. Null keeps the old
-     * single-instance behaviour.
-     */
-    widgetHost: WidgetHostHolder? = null
+    widgetHost: WidgetHostHolder? = null,
+    ownsWidgetViews: Boolean = true
 ) {
     val context = LocalContext.current
     val experimentalWidgetAdjustments by viewModel.experimentalWidgetAdjustmentsEnabled.collectAsState()
@@ -205,10 +200,6 @@ fun WidgetPage(
     val windowWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
     val windowHeightDp = with(density) { windowInfo.containerSize.height.toDp() }
 
-    // Horizontal: experimental removes the side padding (wider cells).
-    // Vertical: experimental with the dock hidden uses only the safe drawing insets;
-    // the standard layout keeps its own padding. The row count is always derived
-    // from the standard layout, so toggling never changes rows, only cell size.
     val horizontalPadding = if (experimentalWidgetAdjustments) 0.dp else LargestPadding
     val minEdgePadding = 16.dp
     val bottomGridPadding = MediumPadding
@@ -293,14 +284,7 @@ fun WidgetPage(
 
     val appWidgetManager = remember { AppWidgetManager.getInstance(context) }
 
-    // The host and every widget view live with the Activity, not with this composable. The
-    // launcher's pager drops this page from composition when you are on the media page; with
-    // `remember` that threw away every widget view, and coming back re-inflated all of them.
-    // Listening is tied to the Activity's start/stop inside the holder.
-    // Prefer the caller's shared holder so repeated copies of this page do not each arm their own
-    // AppWidgetHost and inflate duplicate widget views.
-    val ownWidgetHost = rememberWidgetHost()
-    val widgetHost = widgetHost ?: ownWidgetHost
+    val widgetHost = widgetHost ?: rememberWidgetHost()
 
     var showDropDown by remember { mutableStateOf(false) }
     var dropDownOffset by remember { mutableStateOf(Offset.Zero) }
@@ -411,9 +395,23 @@ fun WidgetPage(
 
     val pagerState = rememberPagerState(initialPage = 0) { pageCount }
 
-    // The first frame composes only the visible widget page. Before the other pages are kept
-    // alive, their widgets are created one per frame, so switching them on below only attaches
-    // views that already exist instead of inflating every widget in a single frame.
+    val storedWidgetPage = remember { viewModel.widgetPage.value }
+    var restoredWidgetPage by remember { mutableStateOf(false) }
+
+    LaunchedEffect(widgets) {
+        if (restoredWidgetPage) return@LaunchedEffect
+        if (widgets.isEmpty()) return@LaunchedEffect
+        restoredWidgetPage = true
+        if (storedWidgetPage in 1 until pageCount && pagerState.currentPage != storedWidgetPage) {
+            pagerState.scrollToPage(storedWidgetPage)
+        }
+    }
+
+    LaunchedEffect(pagerState, restoredWidgetPage) {
+        if (!restoredWidgetPage) return@LaunchedEffect
+        snapshotFlow { pagerState.settledPage }.collect { viewModel.setWidgetPage(it) }
+    }
+
     var keepAllPages by remember { mutableStateOf(false) }
     val currentWidgets by rememberUpdatedState(widgets)
     LaunchedEffect(Unit) {
@@ -852,13 +850,10 @@ fun WidgetPage(
                                     ) {
                                         if (widget.type == "shortcut") {
                                             ShortcutWidgetContent(widget)
-                                        } else {
+                                        } else if (ownsWidgetViews) {
                                             AndroidView(
-                                                // Reuses the view created earlier (or creates it once)
                                                 factory = { _ ->
                                                     widgetHost.obtainView(widget.id, widgetInfo).also { hostView ->
-                                                        // Re-bound on every attach, so the callback always
-                                                        // writes into the current composition's state.
                                                         (hostView as? InteractiveAppWidgetHostView)
                                                             ?.onWidgetLongPress = {
                                                             haptic.performHapticFeedback(

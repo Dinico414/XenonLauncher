@@ -106,6 +106,8 @@
     <string name="experimental_options_description">Enables experimental settings and features.</string>
     <string name="experimental_widget_adjustments">Experimental Widget Adjustments</string>
     <string name="experimental_widget_adjustments_description">Remove widget padding and enable 3-finger long press reset.</string>
+    <!-- The experimental settings block has no headings, so the tag rides along with the title. -->
+    <string name="widget_adjustments_experimental_title">Widget Adjustments\n(Experimental)</string>
     <string name="experimental_widget_reset">Experimental widget settings reset &amp; disabled.</string>
     <string name="open_file">Open File</string>
     <string name="search_history">Search History</string>

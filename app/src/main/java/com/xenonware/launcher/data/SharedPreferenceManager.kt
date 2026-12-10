@@ -68,6 +68,10 @@ class SharedPreferenceManager(context: Context) {
     var widgetLayoutLandscape: String
         get() = prefs.getString("widget_layout_landscape", "") ?: ""
         set(value) = prefs.edit { putString("widget_layout_landscape", value) }
+    
+    var widgetPage: Int
+        get() = prefs.getInt("widget_page", 0)
+        set(value) = prefs.edit { putInt("widget_page", value) }
 
     var advancedSearchEnabled: Boolean
         get() = prefs.getBoolean("advanced_search_enabled", true)
