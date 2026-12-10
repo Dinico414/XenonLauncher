@@ -68,8 +68,6 @@ import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.util.AudioSpectrumAnalyzer
 import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.ColorUtils
-import com.xenonware.launcher.util.quantizeDockMaxWidth
-import com.xenonware.launcher.util.quantizeDockSizeScale
 import com.xenonware.launcher.util.generateCustomIcon
 import com.xenonware.launcher.util.getIconPackMap
 import com.xenonware.launcher.util.loadIconFromPack
@@ -149,7 +147,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     companion object {
         private const val TAG = "LauncherViewModel"
 
-        /** Pager index of the home / notifications page (Media = 0, Home = 1, Widgets = 2). */
         const val HOME_PAGE_INDEX = 1
 
         private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
@@ -157,13 +154,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         private const val LOCATION_MAX_AGE_MS = 30L * 60 * 1000
         private const val LOCATION_FIX_TIMEOUT_MS = 10_000L
 
-        /** Weather younger than this is shown from cache without hitting the network. */
         private const val WEATHER_TTL_MS = 15L * 60 * 1000
 
-        /** Package broadcasts come in bursts (an update = REMOVED + ADDED + CHANGED). */
         private const val PACKAGE_EVENT_DEBOUNCE_MS = 500L
 
-        /** Many triggers (onStart, observer, provider broadcast, tick) collapse into one query. */
         private const val CALENDAR_DEBOUNCE_MS = 250L
 
         private val sharedApps = MutableStateFlow<List<AppInfo>>(emptyList())
@@ -175,18 +169,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val cache = LauncherCache(application)
 
-    /** finishInitialization() must run exactly once per ViewModel. */
     private val initialized = AtomicBoolean(false)
 
-    /**
-     * True between MainActivity.onStart and onStop. Everything that only matters while the
-     * launcher is visible (clock, media polling, weather, calendar, battery) pauses otherwise.
-     */
     private val _isForeground = MutableStateFlow(false)
 
     private var foregroundReceiversRegistered = false
 
-    /** Set when packages changed while in background; rescanned on return. */
     @Volatile
     private var appsDirty = false
 
@@ -197,35 +185,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var calendarJob: Job? = null
     private var weatherJob: Job? = null
 
-    /** In-memory icon cache: "package/activity" -> rendered app, reused while unchanged. */
     private val appMemCache = ConcurrentHashMap<String, LauncherCache.CachedApp>()
 
-    /** Each calendar gets exactly one automatic sync-enable attempt per process. */
     private val syncAttemptedCalendars: MutableSet<String> =
         Collections.synchronizedSet(HashSet())
 
     private var torchCallback: CameraManager.TorchCallback? = null
 
-    /**
-     * FFT of the global audio output for the media visualizer. Only captures while the launcher
-     * is in foreground, the media page is visible, RECORD_AUDIO is granted and media is playing
-     * (see syncAudioAnalyzer). Declared before init: the media loop started from init uses it.
-     */
     val audioAnalyzer = AudioSpectrumAnalyzer()
 
     private val _audioPermissionGranted = MutableStateFlow(hasAudioPermission())
 
     private val _isMediaPageVisible = MutableStateFlow(false)
 
-    /** Language + dark mode the app labels/icons were last built for. */
     @Volatile
     private var lastConfigKey: String = ""
 
-    /**
-     * Fires on every configuration change of the process (system language, per-app language,
-     * dark mode), even while MainActivity is being recreated — the ViewModel survives that,
-     * so without this the drawer kept the old labels until the next package change.
-     */
     private val configCallbacks = object : ComponentCallbacks2 {
         override fun onConfigurationChanged(newConfig: Configuration) {
             onConfigMaybeChanged()
@@ -549,12 +524,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _isBooting = MutableStateFlow(false)
     val isBooting: StateFlow<Boolean> = _isBooting
 
-    /**
-     * Only toggles the welcome overlay now. Loading already started in init (the ViewModel is
-     * created by the first `viewModel` access, before setBooting(true) runs), and thanks to the
-     * disk cache there's nothing heavy left to defer. finishInitialization() is idempotent, so
-     * the second call that used to load everything twice is a no-op.
-     */
     fun setBooting(booting: Boolean) {
         _isBooting.value = booting
         if (!booting) finishInitialization()
@@ -751,17 +720,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _navigationEvents = MutableSharedFlow<Int>(replay = 1)
     val navigationEvents: SharedFlow<Int> = _navigationEvents
 
-    /**
-     * Page-aware Home key behaviour.
-     *
-     * Home always returns to the home / notifications page and never opens the app drawer: this is
-     * the path taken when the user comes back to the launcher from another app (via the Home button
-     * or `onNewIntent`), and landing in a drawer that still holds the search from minutes ago was
-     * surprising. The drawer is opened by the FAB, an Up/Space key or number key 0.
-     *
-     * [currentPage] is the pager page the launcher is showing; the ViewModel cannot observe it
-     * directly because the pager lives in the composition.
-     */
     fun onHomePressed(currentPage: Int) {
         viewModelScope.launch {
             _isAppDrawerVisible.value = false
@@ -796,7 +754,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private var calendarObserver: ContentObserver? = null
 
-    /** Registered only while in foreground: time tick, time/zone/date changes, calendar provider. */
     private val timeTickReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             _currentTime.value = nowToMinute()
@@ -862,7 +819,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // Foreground / background
     // ---------------------------------------------------------------------------------
 
-    /** Call from MainActivity.onStart (true) and onStop (false). */
     fun setForeground(foreground: Boolean) {
         if (_isForeground.value == foreground) return
         _isForeground.value = foreground
@@ -1068,6 +1024,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private fun appLanguage(): String =
+        getApplication<Application>().resources.configuration.locales[0]
+            .language
+            .ifEmpty { Locale.getDefault().language }
+
     private fun weatherCodeToCondition(code: Int): String {
         val english = when (code) {
             0 -> "Clear"
@@ -1085,32 +1046,36 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun translateWeatherCondition(condition: String): String {
-        if (Locale.getDefault().language != "de") return condition
+        if (appLanguage() != "de") return condition
         val c = condition.lowercase().trim()
         return when {
-            c.contains("overcast") -> "Bedeckt"
-            c.contains("partly cloudy") -> "Teilweise bewölkt"
-            c.contains("cloudy") -> "Bewölkt"
-            c.contains("sunny") -> "Sonnig"
-            c.contains("clear") -> "Klar"
-            c.contains("mist") -> "Dunst"
-            c.contains("fog") -> "Nebel"
-            c.contains("patchy rain") || c.contains("light rain") -> "Leichter Regen"
-            c.contains("moderate rain") -> "Mäßiger Regen"
-            c.contains("heavy rain") -> "Starker Regen"
-            c.contains("thunder") -> "Gewitter"
-            c.contains("snow") -> {
-                if (c.contains("heavy")) "Starker Schneefall"
-                else if (c.contains("moderate")) "Mäßiger Schneefall"
+            c.contains("thunder") || c.contains("gewitter") -> "Gewitter"
+            c.contains("shower") || c.contains("schauer") -> {
+                if (c.contains("snow") || c.contains("schnee")) "Schneeschauer"
+                else "Regenschauer"
+            }
+            c.contains("heavy rain") || c.contains("starker regen") -> "Starker Regen"
+            c.contains("moderate rain") || c.contains("mäßiger regen") -> "Mäßiger Regen"
+            c.contains("light rain") || c.contains("patchy rain") -> "Leichter Regen"
+
+            c.contains("overcast") || c.contains("bedeckt") -> "Bedeckt"
+            c.contains("partly cloudy") || c.contains("teilweise bewölkt") -> "Teilweise bewölkt"
+            c.contains("cloudy") || c.contains("bewölkt") -> "Bewölkt"
+            c.contains("sunny") || c.contains("sonnig") -> "Sonnig"
+            c.contains("clear") || c.contains("klar") -> "Klar"
+            c.contains("mist") || c.contains("dunst") -> "Dunst"
+            c.contains("fog") || c.contains("nebel") -> "Nebel"
+
+            c.contains("snow") || c.contains("schnee") -> {
+                if (c.contains("heavy") || c.contains("starker")) "Starker Schneefall"
+                else if (c.contains("moderate") || c.contains("mäßiger")) "Mäßiger Schneefall"
                 else "Leichter Schneefall"
             }
-            c.contains("sleet") -> "Schneeregen"
-            c.contains("drizzle") -> "Nieselregen"
-            c.contains("shower") -> {
-                if (c.contains("rain")) "Regenschauer"
-                else if (c.contains("snow")) "Schneeschauer"
-                else "Schauer"
-            }
+            c.contains("sleet") || c.contains("schneeregen") -> "Schneeregen"
+            c.contains("drizzle") || c.contains("niesel") -> "Nieselregen"
+
+            c.contains("rain") || c.contains("regen") -> "Regen"
+
             else -> condition
         }
     }
@@ -1160,7 +1125,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun nowToMinute(): LocalDateTime = LocalDateTime.now().withSecond(0).withNano(0)
 
-    /** Wakes once per minute (aligned to the minute boundary), and never in background. */
     private fun startTimeUpdates() {
         viewModelScope.launch {
             while (true) {
@@ -1177,8 +1141,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             while (true) {
                 _isForeground.first { it }
                 mediaControllerManager.updateActiveSession()
-                // Picks up play/pause changes for the visualizer (≤ 1 s latency; the
-                // visualizer shows its synthetic pulse until the real capture kicks in)
                 syncAudioAnalyzer()
                 delay(1000.milliseconds)
             }
@@ -1201,7 +1163,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             getApplication(), Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
 
-    /** Starts/stops the FFT capture. Idempotent, so it's safe to call from several places. */
     private fun syncAudioAnalyzer() {
         val shouldRun = _isForeground.value &&
                 _isMediaPageVisible.value &&
@@ -1279,13 +1240,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // Apps (cached, incremental)
     // ---------------------------------------------------------------------------------
 
-    /**
-     * 1. Cold start: paints the app list (with icons) from disk right away.
-     * 2. Rescans the launcher activities, but only re-renders an icon when the app was
-     *    updated or an icon-affecting setting changed; everything else reuses the exact same
-     *    AppInfo object, so the StateFlows see equal lists and the UI doesn't recompose.
-     * Repeated calls cancel the previous scan (package broadcasts come in bursts).
-     */
     fun loadApps(debounceMs: Long = 0L) {
         appsJob?.cancel()
         appsJob = viewModelScope.launch(Dispatchers.IO) {
@@ -1421,20 +1375,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /**
-     * The notification color, calculated once per app with the exact same
-     * ColorUtils.getDominantColor() logic as before — but on the ORIGINAL icon, before it is
-     * flattened. Running it on the flattened 64dp bitmap is what made X come out bright.
-     */
     private fun computeAppColor(icon: Drawable): Int? {
         val color = ColorUtils.getDominantColor(icon)
         return if (color == Color.Unspecified) null else color.toArgb()
     }
 
-    /**
-     * System language (app labels come from the other apps' resources), the launcher's own
-     * language (weather/calendar strings) and dark mode (themed icons).
-     */
     private fun currentConfigKey(): String {
         val systemLocales = Resources.getSystem().configuration.locales.toLanguageTags()
         val appLocale = Locale.getDefault().toLanguageTag()
@@ -1454,14 +1399,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (_isForeground.value) loadApps() else appsDirty = true
 
         if (languageChanged) {
-            // Weather condition text is translated: restart the loop so it refetches
-            // (it only actually runs once the launcher is visible)
             startWeatherUpdates()
-            loadCalendarEvents() // no-op in background, onStart reloads then
+            loadCalendarEvents()
         }
     }
 
-    /** Drops an uninstalled package from every list immediately, without a rescan. */
     private fun removePackageNow(pkg: String) {
         val keys = appMemCache.keys.filter { it.startsWith("$pkg/") }
         keys.forEach { appMemCache.remove(it) }
@@ -2065,13 +2007,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
             calendarObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
                 override fun onChange(selfChange: Boolean, uri: Uri?) {
-                    // Sync adapters write constantly in background; reload only when visible
                     if (_isForeground.value) loadCalendarEvents() else calendarDirty = true
                 }
             }
             try {
-                // CalendarContract.CONTENT_URI with notifyForDescendants covers Events,
-                // Instances and Calendars — registering those again only multiplied callbacks.
+
                 context.contentResolver.registerContentObserver(
                     CalendarContract.CONTENT_URI,
                     true,
@@ -2140,11 +2080,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return DayBounds(now, startOfToday, endOfToday, endOfTomorrow)
     }
 
-    /**
-     * All-day events are stored by the provider with UTC midnight boundaries, so an
-     * all-day event "yesterday" ends at 02:00 local in UTC+2 and looks like it belongs
-     * to today. Shift all-day boundaries into local time before comparing anything.
-     */
     private fun CalendarEvent.localStart(tz: TimeZone): Long =
         if (isAllDay) startTime - tz.getOffset(startTime) else startTime
 
@@ -2177,10 +2112,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /**
-     * Reads calendar rows into [CalendarEvent]s. A single unreadable row is skipped and
-     * logged instead of aborting the whole query.
-     */
     private fun readEvents(
         context: Context,
         uri: Uri,
@@ -2321,11 +2252,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return events
     }
 
-    /**
-     * Debounced: onStart, the observer, the provider broadcast and the minute tick often fire
-     * together; they now collapse into a single query. Does nothing in background (the next
-     * onStart reloads anyway).
-     */
     fun loadCalendarEvents() {
         if (!_isForeground.value) {
             calendarDirty = true
@@ -2384,9 +2310,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val unsynced = availableCalendars.filter { it.id in effectiveSelection && (!it.syncEvents || !it.visible) }
             _unsyncedSelectedCalendars.value = unsynced
 
-            // One attempt per calendar per process. Before, every load re-attempted and
-            // scheduled 4 more loads, which re-attempted again: an ever-growing loop whenever
-            // a calendar refused to switch on.
             val toEnable = unsynced.filter { syncAttemptedCalendars.add(it.id) }
             if (toEnable.isNotEmpty()) {
                 Log.w(

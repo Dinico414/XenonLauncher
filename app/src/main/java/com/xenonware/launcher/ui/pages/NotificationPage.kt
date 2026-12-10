@@ -453,16 +453,8 @@ fun NotificationPage(
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topPadding = if (statusBarHeight < LargestSpacing) {LargestPadding - statusBarHeight} else { NoPadding }
     val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    // The dock can be rescaled from customization, so the reserved area follows the same scale
-    // instead of assuming the stock height.
     val dockAreaHeight = DockHeight.scaledByDock(dockSizeScale) +
             navBarHeight + MediumSpacing + MediumSpacing + SmallSpacing
-    // Whether the tab strip occupies a slot in the portrait column at all. It is only composed
-    // when notifications exist, and landscape/tablet lay down their tabs inside the notification
-    // pane instead, where this reserve plays no part. Guarding on it keeps the reserve below
-    // byte-identical for landscape and tablet, and stops it from reserving room for a strip that
-    // is not there: without that guard, pinning with no notifications shrank At a Glance by the
-    // reserved fraction and rode its bottom-aligned pin button up off the unpinned position.
     val hasPortraitTabStrip = !glanceHidesNotifications || notificationCount > 0
     val fullscreenTabReserve by animateFloatAsState(
         targetValue = if (pinModeActive && hasPortraitTabStrip) 0.12f else 0.0001f,
@@ -470,7 +462,8 @@ fun NotificationPage(
         label = "fullscreenTabReserve"
     )
     val notifColumnWeight = androidx.compose.ui.util.lerp(1f, fullscreenTabReserve, glanceExpandProgress)
-    val atAGlanceWeight = androidx.compose.ui.util.lerp(0.28f, 1f, glanceExpandProgress)
+
+    val portraitLauncherWeight = androidx.compose.ui.util.lerp(0.28f, 1f, glanceExpandProgress)
 
     val portraitPinButtonNudge: Dp = run {
         val tabsReserveFraction = if (notificationCount > 0 && glanceHidesNotifications) {
@@ -741,11 +734,6 @@ fun NotificationPage(
                         }
 
                        if (pinModeActive || eventListShown) {
-                            // Fixed against the pane's bottom edge rather than measured from the
-                            // tab strip. The strip only exists while notifications do, so any
-                            // anchor taken from it relocated the button the moment the count
-                            // changed. This offset depends on nothing that varies at runtime,
-                            // so landscape and tablet always show the button in one place.
                             val pinButtonAlpha = if (pinModeActive || glanceKeepsNotifications) 1f else {
                                 ((glanceExpandProgress - 0.85f) / 0.15f).coerceIn(0f, 1f)
                             }
@@ -828,7 +816,7 @@ fun NotificationPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(atAGlanceWeight)
+                            .weight(portraitLauncherWeight)
                             .zIndex(1f)
                             .then(wholeScreenOffset)
                             .padding(horizontal = ExtraLargerPadding)
@@ -955,7 +943,12 @@ fun NotificationPage(
                         }
                     }
 
-                    if (notificationCount > 0) {
+                    AnimatedVisibility(
+                        visible = notificationCount > 0,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut(animationSpec = tween(150)) +
+                                shrinkVertically(animationSpec = tween(durationMillis = 200, delayMillis = 150))
+                    ) {
                         NotificationTabs(
                             sortedAppPackages = effectiveTabs,
                             groupedNotifications = effectiveGroups,
@@ -1223,11 +1216,11 @@ private fun NotificationLazyList(
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
+                .weight(1f)
                 .nestedScroll(overscrollConnection)
                 .verticalEdgeFade(LargestSpacing)
                 .drawVerticalScrollbar(listState, MaterialTheme.colorScheme.primary),
-            verticalArrangement = Arrangement.spacedBy(SmallerSpacer),
+            verticalArrangement = Arrangement.spacedBy(SmallerSpacer, Alignment.Bottom),
             contentPadding = PaddingValues(top = LargestPadding, bottom = LargestPadding),
             content = content
         )
@@ -1324,6 +1317,8 @@ private fun NotificationSummaryState(
     baseColor: Color,
     hazeState: HazeState? = null
 ) {
+    // See EmptyNotificationsState: the caller supplies the width, so the badge stays horizontally
+    // centred in both layouts instead of resolving against the parent's intrinsic width.
     val allMuted = remember(notifications) {
         notifications.isNotEmpty() && notifications.all { it.isMuted }
     }
@@ -1483,6 +1478,100 @@ private fun FadingMarqueeText(
 }
 
 private enum class WeatherViewMode { NOW, TODAY }
+private fun getWeatherIcon(condition: String, currentIsDay: Boolean): Int {
+    val c = condition.lowercase()
+    val (day, night) = when {
+        c.contains("thunder shower") || c.contains("t-shower") || c.contains("gewitterregen") -> R.drawable.wi_tshower1 to R.drawable.wi_tshower0
+        c.contains("thunder") || c.contains("storm") || c.contains("gewitter") || c.contains("sturm") -> R.drawable.wi_tstorm1 to R.drawable.wi_tstorm0
+        c.contains("tornado") -> R.drawable.wi_tornado1 to R.drawable.wi_tornado0
+        c.contains("hail") || c.contains("hagel") -> R.drawable.wi_hail1 to R.drawable.wi_hail0
+        c.contains("sleet") || c.contains("schneeregen") -> R.drawable.wi_sleet1 to R.drawable.wi_sleet0
+        c.contains("light snow") || c.contains("flurr") || c.contains("leichter schnee") -> R.drawable.wi_lsnow1 to R.drawable.wi_lsnow0
+        c.contains("snow") || c.contains("ice") || c.contains("schnee") || c.contains("eis") -> R.drawable.wi_snow1 to R.drawable.wi_snow0
+        c.contains("shower") || c.contains("drizzle") || c.contains("schauer") || c.contains("niesel") -> R.drawable.wi_shower1 to R.drawable.wi_shower0
+        c.contains("rain") || c.contains("regen") -> R.drawable.wi_rain1 to R.drawable.wi_rain0
+        c.contains("fog") || c.contains("mist") || c.contains("haze") || c.contains("nebel") || c.contains("dunst") -> R.drawable.wi_fog1 to R.drawable.wi_fog0
+        c.contains("wind") -> R.drawable.wi_windy1 to R.drawable.wi_windy0
+        c.contains("partly") || c.contains("teilweise") || c.contains("leicht bewölkt") -> R.drawable.wi_pcloudy1 to R.drawable.wi_pcloudy0
+        c.contains("overcast") || c.contains("cloud") || c.contains("bedeckt") || c.contains("wolken") || c.contains("wolkig") || c.contains("bewölkt") -> R.drawable.wi_mcloudy1 to R.drawable.wi_mcloudy0
+        c.contains("clear") || c.contains("sunny") || c.contains("klar") || c.contains("sonnig") -> R.drawable.wi_clear1 to R.drawable.wi_clear0
+        else -> R.drawable.wi_unknown1 to R.drawable.wi_unknown0
+    }
+    return if (currentIsDay) day else night
+}
+
+@Composable
+private fun rememberWeatherLine(weatherState: WeatherState, mode: WeatherViewMode): Pair<String, String> {
+    val todayLabel = stringResource(string.today)
+    val currentLocale = LocalConfiguration.current.locales[0]
+    val nowLabel = stringResource(string.now)
+        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(currentLocale) else it.toString() }
+
+    val conditionText = if (mode == WeatherViewMode.TODAY) {
+        weatherState.dailyCondition ?: weatherState.condition
+    } else {
+        weatherState.condition
+    }
+
+    return remember(weatherState, mode, todayLabel, nowLabel, conditionText) {
+        val tempText = if (mode == WeatherViewMode.TODAY) {
+            if (weatherState.maxTemp != null && weatherState.minTemp != null) {
+                "$todayLabel ${weatherState.maxTemp.replace("+", "")}/${weatherState.minTemp.replace("+", "")}"
+            } else {
+                weatherState.temperature.replace("+", "")
+            }
+        } else {
+            "$nowLabel ${weatherState.temperature.replace("+", "")}"
+        }
+        conditionText to tempText
+    }
+}
+
+@Composable
+private fun WeatherBlock(
+    weatherState: WeatherState,
+    mode: WeatherViewMode,
+    isDay: Boolean,
+    titleFontSize: TextUnit,
+    subtitleFontSize: TextUnit,
+    baseColor: Color,
+    trailingContent: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val (conditionText, tempText) = rememberWeatherLine(weatherState, mode)
+    val iconRes = getWeatherIcon(conditionText, currentIsDay = mode == WeatherViewMode.TODAY || isDay)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Image(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(BigSpacing)
+        )
+
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.weight(1f)
+        ) {
+            FadingMarqueeText(
+                text = tempText,
+                fontSize = titleFontSize,
+                fontWeight = FontWeight.Bold,
+                color = baseColor
+            )
+            FadingMarqueeText(
+                text = conditionText,
+                fontSize = subtitleFontSize,
+                color = baseColor.copy(alpha = 0.7f)
+            )
+        }
+
+        trailingContent?.invoke()
+    }
+}
 
 @Composable
 fun AtAGlance(
@@ -1525,28 +1614,6 @@ fun AtAGlance(
     val isDay = remember(currentTime) {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         hour in 6..18
-    }
-
-    fun getWeatherIcon(condition: String, currentIsDay: Boolean): Int {
-        val c = condition.lowercase()
-        val (day, night) = when {
-            c.contains("thunder shower") || c.contains("t-shower") || c.contains("gewitterregen") -> R.drawable.wi_tshower1 to R.drawable.wi_tshower0
-            c.contains("thunder") || c.contains("storm") || c.contains("gewitter") || c.contains("sturm") -> R.drawable.wi_tstorm1 to R.drawable.wi_tstorm0
-            c.contains("tornado") -> R.drawable.wi_tornado1 to R.drawable.wi_tornado0
-            c.contains("hail") || c.contains("hagel") -> R.drawable.wi_hail1 to R.drawable.wi_hail0
-            c.contains("sleet") || c.contains("schneeregen") -> R.drawable.wi_sleet1 to R.drawable.wi_sleet0
-            c.contains("light snow") || c.contains("flurr") || c.contains("leichter schnee") -> R.drawable.wi_lsnow1 to R.drawable.wi_lsnow0
-            c.contains("snow") || c.contains("ice") || c.contains("schnee") || c.contains("eis") -> R.drawable.wi_snow1 to R.drawable.wi_snow0
-            c.contains("shower") || c.contains("drizzle") || c.contains("schauer") || c.contains("niesel") -> R.drawable.wi_shower1 to R.drawable.wi_shower0
-            c.contains("rain") || c.contains("regen") -> R.drawable.wi_rain1 to R.drawable.wi_rain0
-            c.contains("fog") || c.contains("mist") || c.contains("haze") || c.contains("nebel") || c.contains("dunst") -> R.drawable.wi_fog1 to R.drawable.wi_fog0
-            c.contains("wind") -> R.drawable.wi_windy1 to R.drawable.wi_windy0
-            c.contains("partly") || c.contains("teilweise") || c.contains("leicht bewölkt") -> R.drawable.wi_pcloudy1 to R.drawable.wi_pcloudy0
-            c.contains("overcast") || c.contains("cloud") || c.contains("bedeckt") || c.contains("wolken") || c.contains("wolkig") || c.contains("bewölkt") -> R.drawable.wi_mcloudy1 to R.drawable.wi_mcloudy0
-            c.contains("clear") || c.contains("sunny") || c.contains("klar") || c.contains("sonnig") -> R.drawable.wi_clear1 to R.drawable.wi_clear0
-            else -> R.drawable.wi_unknown1 to R.drawable.wi_unknown0
-        }
-        return if (currentIsDay) day else night
     }
 
     var totalDrag by remember { mutableFloatStateOf(0f) }
@@ -1617,9 +1684,14 @@ fun AtAGlance(
             ),
         contentAlignment = Alignment.Center
     ) {
+        val useUnpinnedPortraitLayout = !isLandscape && !pinModeActive
+        val useLatchedRowLift = !useUnpinnedPortraitLayout
+
         val currentHeightPx = with(density) { maxHeight.roundToPx() }
         SideEffect {
-            if (!expanded && expandProgress == 0f && collapsedHeightPx != currentHeightPx) {
+            if (useLatchedRowLift && !expanded && expandProgress == 0f &&
+                collapsedHeightPx != currentHeightPx
+            ) {
                 collapsedHeightPx = currentHeightPx
             }
         }
@@ -1631,9 +1703,20 @@ fun AtAGlance(
         val compactContentHeight = with(density) { compactContentHeightPx.toDp() }
         val restingLift = ((settledHeight - (clockRowHeight + spacing + compactContentHeight)) / 2)
             .coerceAtLeast(0.dp)
-        val rowLift = restingLift * (1f - expandProgress)
+        val rowLift = if (useLatchedRowLift) restingLift * (1f - expandProgress) else 0.dp
 
-        Column(modifier = Modifier.fillMaxHeight()) {
+        Column(
+            modifier = if (useUnpinnedPortraitLayout && !expanded) {
+                Modifier.wrapContentHeight()
+            } else {
+                Modifier.fillMaxHeight()
+            },
+            verticalArrangement = if (useUnpinnedPortraitLayout) {
+                Arrangement.spacedBy(spacing)
+            } else {
+                Arrangement.Top
+            }
+        ) {
             if (rowLift > 0.dp) {
                 Spacer(modifier = Modifier.height(rowLift))
             }
@@ -1687,7 +1770,9 @@ fun AtAGlance(
                 )
             }
 
-            Spacer(modifier = Modifier.height(spacing))
+            if (useLatchedRowLift) {
+                Spacer(modifier = Modifier.height(spacing))
+            }
 
             AnimatedContent(
                 targetState = expanded,
@@ -1704,7 +1789,6 @@ fun AtAGlance(
                         calendarEvents = calendarEvents,
                         availableCalendars = availableCalendars,
                         weatherState = weatherState,
-                        weatherIconRes = getWeatherIcon(weatherState.dailyCondition ?: weatherState.condition, true),
                         timeFormatter = timeFormatter,
                         baseColor = baseColor,
                         titleFontSize = dateFontSize,
@@ -1714,7 +1798,10 @@ fun AtAGlance(
                             onExpandedChange(false)
                         },
                         openEventsDirectly = pinModeActive,
-                        listState = eventListState
+                        listState = eventListState,
+                        weatherViewMode = weatherViewMode,
+                        onWeatherViewModeChange = { weatherViewMode = it },
+                        isDay = isDay
                     )
                 } else {
                     if (calendarEvents.isEmpty()) {
@@ -1754,80 +1841,33 @@ fun AtAGlance(
                                         },
                                         label = "weatherFade"
                                     ) { mode ->
-                                        val conditionText = if (mode == WeatherViewMode.TODAY) {
-                                            weatherState.dailyCondition ?: weatherState.condition
-                                        } else {
-                                            weatherState.condition
-                                        }
-                                        val iconRes = if (mode == WeatherViewMode.TODAY) {
-                                            getWeatherIcon(conditionText, true)
-                                        } else {
-                                            getWeatherIcon(conditionText, isDay)
-                                        }
-
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null,
-                                                    onClick = {
-                                                        weatherViewMode = if (weatherViewMode == WeatherViewMode.NOW) WeatherViewMode.TODAY else WeatherViewMode.NOW
-                                                    }
-                                                )
-                                        ) {
-                                            // The weather icon opens the pull page on a short press;
-                                            // long press also opens it, so the gesture is
-                                            // discoverable either way.
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(BigSpacing)
-                                                    .combinedClickable(
-                                                        interactionSource = remember { MutableInteractionSource() },
-                                                        indication = null,
-                                                        onClick = { onExpandedChange(true) },
-                                                        onLongClick = { onExpandedChange(true) }
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Image(
-                                                    painter = painterResource(id = iconRes),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(BigSpacing)
-                                                )
-                                            }
-
-                                            Column(
-                                                verticalArrangement = Arrangement.Center,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                val todayLabel = stringResource(string.today)
-                                                val currentLocale = LocalConfiguration.current.locales[0]
-                                                val nowLabel = stringResource(string.now).replaceFirstChar { if (it.isLowerCase()) it.titlecase(currentLocale) else it.toString() }
-                                                val tempText = if (mode == WeatherViewMode.TODAY) {
-                                                    if (weatherState.maxTemp != null && weatherState.minTemp != null) {
-                                                        "$todayLabel ${weatherState.maxTemp.replace("+", "")}/${weatherState.minTemp.replace("+", "")}"
-                                                    } else {
-                                                        weatherState.temperature.replace("+", "")
-                                                    }
-                                                } else {
-                                                    "$nowLabel ${weatherState.temperature.replace("+", "")}"
+                                        WeatherBlock(
+                                            weatherState = weatherState,
+                                            mode = mode,
+                                            isDay = isDay,
+                                            titleFontSize = eventTitleFontSize,
+                                            subtitleFontSize = subtitleFontSize,
+                                            baseColor = baseColor,
+                                            modifier = Modifier.clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = {
+                                                    weatherViewMode = if (weatherViewMode == WeatherViewMode.NOW) WeatherViewMode.TODAY else WeatherViewMode.NOW
                                                 }
-                                                FadingMarqueeText(
-                                                    text = tempText,
-                                                    fontSize = eventTitleFontSize,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = baseColor
-                                                )
-                                                FadingMarqueeText(
-                                                    text = conditionText,
-                                                    fontSize = subtitleFontSize,
-                                                    color = baseColor.copy(alpha = 0.7f)
+                                            ),
+                                            trailingContent = {
+                                                Spacer(
+                                                    modifier = Modifier
+                                                        .size(BigSpacing)
+                                                        .combinedClickable(
+                                                            interactionSource = remember { MutableInteractionSource() },
+                                                            indication = null,
+                                                            onClick = { onExpandedChange(true) },
+                                                            onLongClick = { onExpandedChange(true) }
+                                                        )
                                                 )
                                             }
-                                        }
+                                        )
                                     }
                                 } else {
                                     val event = calendarEvents[index - 1]
@@ -2066,7 +2106,6 @@ fun NotificationTabs(
             }
 
             // 2. Start from the live order (special tabs are already last there) and put every
-            //    leaving tab back where it was, so it collapses in place instead of jumping.
             val newDisplayed = sortedAppPackages.toMutableList()
             var anchor: String? = null
             for (pkg in displayedPackages) {
@@ -2361,7 +2400,6 @@ private fun eventTimeText(
     val nowCal = Calendar.getInstance()
     val tomorrowCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
 
-    // Check if the event is currently active (ongoing)
     val isOngoing = now in event.startTime..event.endTime
 
     val eventStartMillis = if (event.isAllDay) {
@@ -2444,14 +2482,16 @@ private fun GlanceEventList(
     calendarEvents: List<CalendarEvent>,
     availableCalendars: List<CalendarInfo>,
     weatherState: WeatherState,
-    weatherIconRes: Int,
     timeFormatter: SimpleDateFormat,
     baseColor: Color,
     titleFontSize: TextUnit,
     subtitleFontSize: TextUnit,
     onPick: (page: Int) -> Unit,
     openEventsDirectly: Boolean = false,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    weatherViewMode: WeatherViewMode = WeatherViewMode.TODAY,
+    onWeatherViewModeChange: (WeatherViewMode) -> Unit = {},
+    isDay: Boolean = true
 ) {
     val todayLabel = stringResource(string.today)
     val tomorrowLabel = stringResource(string.tomorrow)
@@ -2464,13 +2504,8 @@ private fun GlanceEventList(
         }
     }
 
-    // Fade the top and bottom only while the list can actually scroll, so a list that fits is
-    // not left looking washed out at its edges with nothing beyond them to hint at.
     val edgeFade = if (listCanScroll) LargestSpacing else 0.dp
 
-    // Pad by exactly the fade height so nothing rests under the gradient: scrolled to either end,
-    // the first/last row clears the fade instead of being erased by it. Padding is part of the
-    // scrollable content, so it is only seen at the ends, where it is what keeps them readable.
     val edgeInset = edgeFade + SmallPadding
 
     LazyColumn(
@@ -2483,47 +2518,26 @@ private fun GlanceEventList(
         contentPadding = PaddingValues(vertical = edgeInset)
     ) {
         item {
-            val conditionText = weatherState.dailyCondition ?: weatherState.condition
-            val tempText = if (weatherState.maxTemp != null && weatherState.minTemp != null) {
-                "$todayLabel ${weatherState.maxTemp.replace("+", "")}/${weatherState.minTemp.replace("+", "")}"
-            } else {
-                weatherState.temperature.replace("+", "")
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onPick(0) }
-            ) {
-                Image(
-                    painter = painterResource(id = weatherIconRes),
-                    contentDescription = null,
-                    modifier = Modifier.size(BigSpacing)
-                )
-                Column(verticalArrangement = Arrangement.Center, modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tempText,
-                        fontSize = titleFontSize,
-                        fontWeight = FontWeight.Bold,
-                        color = baseColor,
-                        fontFamily = mainFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = conditionText,
-                        fontSize = subtitleFontSize,
-                        color = baseColor.copy(alpha = 0.7f),
-                        fontFamily = mainFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            WeatherBlock(
+                weatherState = weatherState,
+                mode = weatherViewMode,
+                isDay = isDay,
+                titleFontSize = titleFontSize,
+                subtitleFontSize = subtitleFontSize,
+                baseColor = baseColor,
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    onWeatherViewModeChange(
+                        if (weatherViewMode == WeatherViewMode.TODAY) {
+                            WeatherViewMode.NOW
+                        } else {
+                            WeatherViewMode.TODAY
+                        }
                     )
                 }
-            }
+            )
         }
 
         // No keys: instances of a recurring event share one event id

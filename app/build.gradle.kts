@@ -7,9 +7,7 @@ plugins {
 
 android {
     namespace = "com.xenonware.launcher"
-    // Compose 1.13.0 and :mylibrary 4.0.0-rc2 are built against API 37.1/37.2, so the app must
-    // compile against the minor level too; the plain "37" resolves to 37.0 and fails the AAR
-    // metadata check.
+
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -19,9 +17,9 @@ android {
     defaultConfig {
         applicationId = "com.xenonware.launcher"
         minSdk = 34
-        targetSdk = 37
+        targetSdk = 38
         versionCode = 2
-        versionName = "1.1.2"
+        versionName = "1.2-rc1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "XENON_COMMONS_VERSION", "\"${libs.versions.xenonCommons.get()}\"")

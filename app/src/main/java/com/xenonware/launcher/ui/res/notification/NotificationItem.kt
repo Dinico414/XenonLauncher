@@ -22,6 +22,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -53,7 +54,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -149,25 +149,13 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
-/** How a drawable is sized when it is turned into a bitmap for display. */
 internal enum class BitmapFit {
-    /** Exactly size x size, like the old toBitmap(w, h) calls. */
     Exact,
-    /** Longest side at most size. For images shown whole (ContentScale.Fit). */
     Inside,
-    /** Shortest side at most size. For images cropped to a square (ContentScale.Crop). */
     Cover
 }
 
-/**
- * Process-wide cache of display-sized notification bitmaps.
- *
- * NotificationItem used to call toBitmap() on sender icons and media images at full resolution,
- * inside composition, every time the page re-entered composition. Album art or a shared photo can
- * be several megabytes, and a 4000 px image drawn into a 48 dp box also costs a large texture
- * upload. Converting once, at the size actually drawn, and reusing the result removes that work
- * from every later page visit.
- */
+
 internal object NotificationBitmapCache {
     private val cache = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
@@ -182,9 +170,6 @@ internal object NotificationBitmapCache {
         tag: String,
     ): ImageBitmap? {
         if (drawable == null || sizePx <= 0) return null
-        // Keyed on the notification identity, not the Drawable instance. If the notification
-        // list is rebuilt with fresh Drawable objects on every update, an identity key would
-        // miss every time and re-scale every image on each recomposition.
         val key = "$ownerKey|$tag|$fit|$sizePx"
         cache.get(key)?.let { return it }
         val bitmap = try {
@@ -213,7 +198,6 @@ internal object NotificationBitmapCache {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationItem(
     modifier: Modifier = Modifier,
@@ -239,7 +223,6 @@ fun NotificationItem(
     val context = LocalContext.current
     val windowWidthPx = LocalWindowInfo.current.containerSize.width
 
-    // Pixel sizes the bitmaps are actually drawn at.
     val appIconSizePx = remember(density) { (40 * density.density).toInt().coerceAtLeast(1) }
     val thumbSizePx = with(density) { ExtraBigSpacing.roundToPx() }
     val mediaSizePx = maxOf(windowWidthPx, with(density) { 300.dp.roundToPx() })
@@ -259,16 +242,11 @@ fun NotificationItem(
     val finalContrastColor = remember(finalAppColor) { ColorUtils.getContrastColor(finalAppColor) }
     var expanded by remember { mutableStateOf(false) }
 
-    // The gesture loop below is keyed on notification.key and therefore captures the
-    // callbacks from the composition in which it started. Keep live references so a
-    // list reorder can never dismiss a stale notification.
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentOnOffsetChanged by rememberUpdatedState(onOffsetChanged)
     val currentOnSwipeActiveChange by rememberUpdatedState(onSwipeActiveChange)
     val currentOnReplyBoundsChanged by rememberUpdatedState(onReplyBoundsChanged)
 
-    // Only the notification currently being replied to reports its position upward;
-    // the page uses it to lift this item clear of the keyboard.
     val isReplyTarget = replyingNotificationKey == notification.key
     val focusRequester = remember { FocusRequester() }
 
@@ -325,8 +303,6 @@ fun NotificationItem(
         onReplyOpen(null)
     }
 
-    // Without focus the IME never opens, so the lift would never trigger. Wait a
-    // couple of frames so the TextField is actually attached before requesting it.
     LaunchedEffect(selectedActionForReply) {
         if (selectedActionForReply != null) {
             repeat(3) { withFrameNanos { } }
@@ -361,8 +337,6 @@ fun NotificationItem(
             currentOnSwipeActiveChange(false)
         }
     }
-
-    // --- Swipe logic, extracted so the raw pointer loop can drive it ---
 
     fun handleDragStart() {
         rawDragOffset = offsetX.value
@@ -464,18 +438,9 @@ fun NotificationItem(
                 .padding(horizontal = LargestPadding)
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .blockHorizontalPagerSwipe()
-                // Raw pointer handling instead of Modifier.draggable: the horizontal
-                // pointer changes are consumed, so the parent HorizontalPager never
-                // sees enough movement to start its own page swipe. Nested scroll
-                // cannot be used here because draggable/this gesture does not
-                // dispatch it, and requestDisallowInterceptTouchEvent only affects
-                // the Android View hierarchy, not Compose's pager.
                 .pointerInput(notification.key) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-
-                        // Do not consume anything yet: if the user moves vertically
-                        // first, the LazyColumn wins and this returns null.
                         var overSlop = 0f
                         val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
                             change.consume()
@@ -615,39 +580,54 @@ fun NotificationItem(
                         }
                     }
 
-                    // Expand Button Area
+                    // Timestamp / Expand Button Area.
+                    val hasTitle = !notification.title.isNullOrBlank()
+                    val displayText = if (hasTitle) notification.text else null
+                    val displayTitle = if (hasTitle) notification.title else notification.text
+
+                    val canExpand = notification.actions.isNotEmpty() ||
+                            (displayText != null && displayText.length > 50) ||
+                            (displayTitle != null && displayTitle.length > 40) ||
+                            notification.mediaImage != null ||
+                            notification.senderIcon != null
+
                     Column(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier.height(ExtraBigSpacing)
                     ) {
-                        val hasTitle = !notification.title.isNullOrBlank()
-                        val displayText = if (hasTitle) notification.text else null
-                        val displayTitle = if (hasTitle) notification.title else notification.text
-
-                        val canExpand = notification.actions.isNotEmpty() ||
-                                (displayText != null && displayText.length > 50) ||
-                                (displayTitle != null && displayTitle.length > 40) ||
-                                notification.mediaImage != null ||
-                                notification.senderIcon != null
-
-                        if (canExpand) {
-                            Surface(
-                                onClick = { expanded = !expanded },
-                                shape = RoundedCornerShape(MediumCornerRadius),
-                                color = colorScheme.surfaceContainerHighest,
-                                modifier = Modifier.height(ExtraLargestSpacing)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .height(ExtraLargestSpacing)
+                                .clip(RoundedCornerShape(MediumCornerRadius))
+                                .background(
+                                    if (canExpand) {
+                                        colorScheme.surfaceContainerHighest
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                )
+                                .then(
+                                    if (canExpand) {
+                                        Modifier.clickable { expanded = !expanded }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .padding(horizontal = MediumPadding)
+                        ) {
+                            Text(
+                                text = formatNotificationTime(notification.postTime, context),
+                                color = colorScheme.onSurface.copy(alpha = if (canExpand) 0.6f else 0.5f),
+                                fontSize = if (canExpand) 11.sp else 12.sp,
+                                fontWeight = if (canExpand) FontWeight.Bold else FontWeight.Medium
+                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(IconSizeSmallest)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = MediumPadding)
-                                ) {
-                                    Text(
-                                        text = formatNotificationTime(notification.postTime, context),
-                                        color = colorScheme.onSurface.copy(alpha = 0.6f),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                if (canExpand) {
                                     Icon(
                                         imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                         contentDescription = if (expanded) stringResource(R.string.collapse) else stringResource(R.string.expand),
@@ -656,13 +636,6 @@ fun NotificationItem(
                                     )
                                 }
                             }
-                        } else {
-                            Text(
-                                text = formatNotificationTime(notification.postTime, context),
-                                color = colorScheme.onSurface.copy(alpha = 0.5f),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
                         }
                     }
                 }
@@ -713,11 +686,8 @@ fun NotificationItem(
                                     .background(colorScheme.surfaceContainer)
                                     .then(
                                         if (aspectRatio < 1f) {
-                                            // Vertical: Cap height at 300dp (approx square size on most screens)
-                                            // and let the width adjust to maintain aspect ratio
                                             Modifier.height(300.dp * factor).aspectRatio(aspectRatio)
                                         } else {
-                                            // Horizontal/Square: Fill width
                                             Modifier.fillMaxWidth(factor).aspectRatio(aspectRatio)
                                         }
                                     ),
@@ -746,8 +716,6 @@ fun NotificationItem(
                                         available: Offset,
                                         source: NestedScrollSource
                                     ): Offset {
-                                        // Consume ALL scroll that originates inside this row to ensure
-                                        // it never reaches the parent LazyColumn.
                                         return if (source == NestedScrollSource.UserInput) available else Offset.Zero
                                     }
                                 }
@@ -776,7 +744,7 @@ fun NotificationItem(
                                     modifier = Modifier
                                         .weight(1f)
                                         .focusRequester(focusRequester)
-                                        .padding(vertical = SmallPadding) // Small buffer so clip doesn't cut text
+                                        .padding(vertical = SmallPadding)
                                         .clip(RoundedCornerShape(LargestCornerRadius))
                                         .drawTextFieldScrollbar(replyScrollState, colorScheme.primary),
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurface),
