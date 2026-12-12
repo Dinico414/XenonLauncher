@@ -19,7 +19,7 @@ android {
         minSdk = 33
         targetSdk = 38
         versionCode = 2
-        versionName = "1.2-rc1"
+        versionName = "1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "XENON_COMMONS_VERSION", "\"${libs.versions.xenonCommons.get()}\"")

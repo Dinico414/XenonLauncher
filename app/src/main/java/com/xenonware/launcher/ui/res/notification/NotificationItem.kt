@@ -5,6 +5,7 @@ import android.app.RemoteInput
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Bundle
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
@@ -299,11 +300,16 @@ fun NotificationItem(
             RemoteInput.addResultsToIntent(arrayOf(remoteInput), this, results)
         }
         try {
-            val options = ActivityOptions.makeBasic()
-            options.pendingIntentBackgroundActivityStartMode =
-                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+            val options = if (Build.VERSION.SDK_INT >= 34) {
+                ActivityOptions.makeBasic().apply {
+                    pendingIntentBackgroundActivityStartMode =
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }
+            } else {
+                null
+            }
 
-            action.actionIntent?.send(context, 0, fillInIntent, null, null, null, options.toBundle())
+            action.actionIntent?.send(context, 0, fillInIntent, null, null, null, options?.toBundle())
         } catch (_: Exception) {
         }
         selectedActionForReply = null
@@ -867,11 +873,16 @@ fun NotificationItem(
                                             }
                                         } else {
                                             try {
-                                                val options = ActivityOptions.makeBasic()
-                                                options.pendingIntentBackgroundActivityStartMode =
-                                                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                                                val options = if (Build.VERSION.SDK_INT >= 34) {
+                                                    ActivityOptions.makeBasic().apply {
+                                                        pendingIntentBackgroundActivityStartMode =
+                                                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                                                    }
+                                                } else {
+                                                    null
+                                                }
 
-                                                action.actionIntent?.send(context, 0, null, null, null, null, options.toBundle())
+                                                action.actionIntent?.send(context, 0, null, null, null, null, options?.toBundle())
                                             } catch (_: Exception) {
                                                 try {
                                                     action.actionIntent?.send()

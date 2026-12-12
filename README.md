@@ -5,12 +5,12 @@
 # Xenon Launcher 🚀
   <img src="https://img.shields.io/github/v/release/Dinico414/XenonLauncher?style=for-the-badge&color=orange&logo=github" alt="Latest Version">   <img src="https://img.shields.io/github/downloads/Dinico414/XenonLauncher/total?style=for-the-badge&color=blue&logo=github" alt="Total Downloads">
 
-[![Android](https://img.shields.io/badge/Platform-Android%2014%2B-green.svg)](https://developer.android.com)
+[![Android](https://img.shields.io/badge/Platform-Android%2013%2B-green.svg)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Language-Kotlin-purple.svg)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4.svg)](https://developer.android.com)
 
 
-**Xenon Launcher** is a high-performance, minimalist home screen replacement built from the ground up with Jetpack Compose. It bridges the gap between extreme customization and clean aesthetics, offering a fluid experience that adapts to your digital life in real-time.
+**Xenon Launcher** is a high-performance, minimalist home screen replacement built from the ground up with Jetpack Compose. It bridges the gap between deep customization and clean aesthetics, offering a fluid experience that adapts to your phone, tablet, foldable, or desktop-style hardware keyboard setup in real time.
 
 ---
 
@@ -27,36 +27,41 @@
 
 ## 🚀 Key Features
 
-### 1. Visual Icon Management & Split-Screen
-Stop guessing resource names. Xenon features a **native visual grid browser** for icon packs and advanced multitasking.
+### 1. Visual Icon Management, Grid Sizing & Split-Screen
+Stop guessing resource names. Xenon features a **native visual grid browser** for icon packs, flexible grid controls, and built-in multitasking.
 *   **Live Preview:** See every icon in a pack before you apply it.
+*   **App Drawer Scaling:** Customize grid column counts (including portrait-only overrides) and scale app icons, focus rings, and notification badges from `75%` to `125%`.
 *   **Split-Screen Multitasking:** Launch apps directly into split-screen mode from the app drawer with a dedicated app picker for the second slot.
 *   **Manual Overrides:** Long-press any app to swap its icon, adjust zoom levels, or add custom borders.
 
-### 2. The Theming Engine & Variable Fonts
-Xenon provides three layers of aesthetic control to ensure your device looks exactly how you want.
+### 2. Customization Hub & Variable Fonts
+Xenon gives you layered aesthetic control through a dedicated **Customization** suite to dial in your exact look.
 *   **Typography Tweaks:** Full support for **Variable Fonts** (Roboto Flex & Google Sans Flex). Adjust weight, width, and slant with precision sliders.
-*   **Global Packs:** Apply an entire icon pack to every app with a single tap.
-*   **Icon Shaping:** Full support for Material adaptive shapes including `Squircle`, `Circle`, and `Teardrop`.
+*   **Global Packs & Adaptive Shapes:** Apply an entire icon pack to every app in one tap and pick Material adaptive shapes including `Squircle`, `Circle`, and `Teardrop`.
+*   **Flexible Dock:** Scale the dock and action button (`75%`–`125%`), cap the maximum dock width, or automatically hide the dock in the app drawer until you drag and drop.
 
-### 3. Glassmorphism & Immersive Media
-A dedicated space that transforms into a beautiful, full-screen playback controller.
+### 3. Glassmorphism, Immersive Media & Real-Time Visualizer
+A dedicated media space that transforms into a responsive, full-screen playback controller.
 *   **Haze Glass Effects:** High-performance frosted glass blur across the UI, powered by the Haze library.
-*   **Dynamic Blur:** The media page background adapts to your current track's album art using real-time blurring.
-*   **Color Extraction:** UI elements automatically shift their tint to match the dominant colors of the artwork.
+*   **Real-Time Music Visualizer:** Customizable audio spectrum and waveform effects featuring multiple styles (`Glow`, `Bars`, `Mirrored Bars`, `Spectrum`, `Oscilloscope`), reactivity modes (`Spectrum`, `Amplitude`, `Bass`, `Beat`, `Melody`), geometric layers (`Floating`, `Grid`, `Diamonds`), and blurred color waves.
+*   **Dynamic Color & Blur:** Adapts to your track's album artwork or Material You palette using real-time blurring and color extraction (`material-kolor`).
 
-### 4. Intelligent "At a Glance"
-Stay organized with a sophisticated dashboard that monitors your schedule and environmental conditions.
-*   **Live Chronometrics:** Real-time monitoring of active timers, stopwatches, and upcoming alarms directly in the header.
-*   **Dynamic Weather:** Integrated temperature and condition updates with localized forecasts.
-*   **Proactive Sync Fixer:** Automatically detects if Google Calendar is syncing and pairs the connection with a single tap.
-*   **Smart Ranking:** Prioritizes current, upcoming, and all-day events so you always see what matters most.
-*   **Multi-Account:** Aggregates events from all your signed-in calendars into one unified, clean view.
+### 4. Intelligent "At a Glance" & Notifications
+Stay organized with a sophisticated dashboard that monitors your schedule, notifications, and weather.
+*   **Scalable Clock & Pinned Events:** Customize the At a Glance clock font (`Primary` / `Secondary`) and scale it up to `300%`, or pin the event list so your upcoming schedule stays expanded directly on the notification page.
+*   **Live Chronometrics & Weather:** Real-time monitoring of active timers, stopwatches, upcoming alarms, and current/daily weather conditions.
+*   **Proactive Sync Fixer & Smart Ranking:** Automatically detects if Google Calendar is syncing, pairs with one tap, and prioritizes current, upcoming, and all-day events across multiple accounts.
 
-### 5. Cloud Continuity & Identity
-Never lose your setup again. Xenon includes a secure **Backup & Restore** system.
+### 5. Fluid Navigation, Unified Search & Hardware Input
+Built to feel effortless whether you navigate by touch or physical peripherals.
+*   **Infinite Scrolling:** Optional seamless page wrapping from the last home screen page back to the first.
+*   **Unified Search:** Search Apps, Contacts, Web, and local Files with expanded file-type icon previews and search history management.
+*   **Hardware Keyboard & HID Support:** Navigate the app drawer (grid or list) with arrow keys or a D-Pad, press `Enter` to search or open the selected app, and automatically adapt keyboard behavior when a physical keyboard is connected.
+
+### 6. Cloud Continuity & Identity
+Never lose your setup again. Xenon includes an optional, secure **Backup & Restore** system.
 *   **Credential Manager:** Seamlessly sign in and sync settings using the latest Android Identity and Google ID APIs.
-*   **Instant Migration:** Restore your entire home screen layout, icon overrides, and hidden apps in seconds on a new device.
+*   **Instant Migration:** Restore your home screen layout, icon overrides, and hidden apps in seconds on a new device.
 
 ---
 
@@ -66,13 +71,14 @@ Never lose your setup again. Xenon includes a secure **Backup & Restore** system
 
 | Category | Features |
 | :--- | :--- |
-| **Customization** | Variable Fonts (Flex), Adaptive Shapes, Icon Shadows, Custom Zoom, Border Control, Haze Glass Blur |
-| **Theming** | Global Icon Packs, Manual Overrides, "Blacked Out" AMOLED Mode, Dynamic Material 3 Colors |
-| **At a Glance** | Live Timers & Alarms, Real-time Weather, Calendar Sync Monitoring, Multi-Account Events |
-| **Search** | Unified Search (Apps, Contacts, Files with Previews, Web), Search History Management |
-| **Multitasking** | Native Split-Screen Launcher, Efficiency Dock, Pinned Apps, FAB Shortcuts (Swipe/Double Tap/Long Press) |
-| **Widgets** | App Widgets & Shortcuts, Separate Portrait/Landscape Layouts, Customizable Grid Size |
-| **Privacy** | Hidden Apps (Hide from Drawer & Search), Local Data Processing, Credential Manager Identity |
+| **Customization** | Dedicated Customization Suite, Variable Fonts (Flex), Adaptive Shapes, Icon Shadows & Zoom, App Icon Size (`75%`–`125%`), Grid Column Count, Haze Glass Blur |
+| **Theming** | Global Icon Packs, Manual Overrides, "Blacked Out" AMOLED Mode, Dynamic Material 3 & Album Artwork Colors |
+| **Media & Visualizer** | Real-Time Music Visualizer (5 styles, 5 reactivity modes, 3 geometric layers, waves, 3 color profiles), Dynamic Album Art Blur |
+| **At a Glance** | Scalable Clock (up to `300%` + Font Picker), Pinned Event List, Live Timers & Alarms, Dynamic Weather (`Now` / `Today`), Calendar Sync Fixer, Multi-Account Events |
+| **Navigation & Dock** | Infinite Page Scrolling, Dock Size (`75%`–`125%`) & Max Width, Hide Dock in App Drawer / Widgets / Media, Pinned Apps with Undo, FAB Shortcuts (Swipe/Double Tap/Long Press) |
+| **Search & Input** | Unified Search (Apps, Contacts, Files with Extended File-Type Icons, Web), Search History, Full HID / Arrow-Key / D-Pad Navigation, Enter-to-Launch |
+| **Widgets & Multitasking** | App Widgets & Shortcuts, Separate Portrait/Landscape Layouts, Experimental Full-Width Widget Adjustments, Native Split-Screen Launcher |
+| **Privacy** | Hidden Apps (Hide from Drawer & Search), Local-First Processing, In-Memory Audio Visualization (No Recording), Credential Manager Identity |
 
 </details>
 
@@ -82,16 +88,17 @@ Never lose your setup again. Xenon includes a secure **Backup & Restore** system
 
 ### How it Works
 1.  **Jetpack Compose:** The entire UI is declarative and state-driven, ensuring zero jank and fluid animations.
-2.  **Modern Core:** Built on **Kotlin 2.1**, **Java 21**, and targeting **Android 17 (API 37)**.
+2.  **Modern Core:** Built on **Kotlin 2.4**, **Java 21**, supporting **Android 13+ (minSdk 33)** and targeting **API 38**.
 3.  **Accessibility Service:** Utilizes a lightweight Accessibility Service solely to enable "Tap to Lock" and Split-Screen gestures.
-4.  **Scoped Storage:** Efficiently manages icon caching and file thumbnails while respecting Android's latest privacy standards.
+4.  **Scoped Storage & In-Memory Audio:** Efficiently manages icon caching and file thumbnails under modern Android privacy standards, and processes visualizer audio strictly in memory without saving or transmitting recordings.
 
 ---
 
 ## 🛡 Privacy & Security
 *   **Local First:** Your app usage data, hidden apps, and search history never leave your device unless you manually trigger a cloud backup.
+*   **No Audio Recording:** Audio permissions are used solely for real-time visualizer FFT analysis in temporary memory—nothing is ever recorded or stored.
 *   **No Tracking:** Xenon Launcher contains no analytics or tracking SDKs.
-*   **Transparent Permissions:** Each permission (Calendar, Contacts, Storage) is optional and only used to power the specific feature you enable.
+*   **Transparent Permissions:** Each permission (Calendar, Contacts, Storage, Audio) is optional and only used to power the specific feature you enable.
 
 ### [Read our Privacy Policy](PRIVACY_POLICY.md)
 
