@@ -24,33 +24,17 @@ fun SettingsLayout(
     appSize: IntSize,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        when (layoutType) {
-            LayoutType.COVER -> {
-                CoverSettings(
-                    onNavigateBack = onNavigateBack,
-                    viewModel = viewModel,
-                    onNavigateToDeveloperOptions = onNavigateToDeveloperOptions,
-                    state = state,
-                    onSignInClick = onSignInClick,
-                    onSignOutClick = onSignOutClick,
-                    onConfirmSignOut = onConfirmSignOut
-                )
-            }
-
-            else -> {
-                DefaultSettings(
-                    onNavigateBack = onNavigateBack,
-                    viewModel = viewModel,
-                    layoutType = layoutType,
-                    isLandscape = isLandscape,
-                    onNavigateToDeveloperOptions = onNavigateToDeveloperOptions,
-                    state = state,
-                    onSignInClick = onSignInClick,
-                    onSignOutClick = onSignOutClick,
-                    onConfirmSignOut = onConfirmSignOut,
-                    appSize = appSize
-                )
-            }
-        }
+        Settings(
+            onNavigateBack = onNavigateBack,
+            viewModel = viewModel,
+            onNavigateToDeveloperOptions = onNavigateToDeveloperOptions,
+            state = state,
+            onSignInClick = onSignInClick,
+            onSignOutClick = onSignOutClick,
+            onConfirmSignOut = onConfirmSignOut,
+            layoutType = layoutType,
+            isLandscape = isLandscape,
+            appSize = appSize
+        )
     }
 }

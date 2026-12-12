@@ -18,8 +18,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -32,6 +30,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -86,6 +85,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -99,6 +99,7 @@ import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.model.FabAction
 import com.xenonware.launcher.notification.LauncherNotification
 import com.xenonware.launcher.ui.layouts.main.AppDrawer
+import com.xenonware.launcher.ui.layouts.main.AppDrawerGridSizeDialog
 import com.xenonware.launcher.ui.layouts.main.DrawerKeyDispatcher
 import com.xenonware.launcher.ui.layouts.main.HardwareInputState
 import com.xenonware.launcher.ui.layouts.main.HomeKeyAction
@@ -130,7 +131,9 @@ import com.xenonware.launcher.util.subFontFamily
 import com.xenonware.launcher.viewmodel.CalendarEvent
 import com.xenonware.launcher.viewmodel.CalendarInfo
 import com.xenonware.launcher.viewmodel.LauncherViewModel
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
@@ -217,9 +220,10 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    private var lastAppliedTheme: Int = -1
-    private var lastAppliedCoverThemeEnabled: Boolean = false
-    private var lastAppliedBlackedOutMode: Boolean = false
+    private var themePreferenceState by mutableIntStateOf(0)
+    private var blackedOutModeState by mutableStateOf(false)
+    private var coverThemeEnabledState by mutableStateOf(false)
+    private var coverDisplaySizeState by mutableStateOf(IntSize.Zero)
 
     companion object {
         private var bootWelcomeAlreadyShown = false
@@ -249,22 +253,25 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        val initialThemePref = sharedPreferenceManager.theme
-        val initialCoverThemeEnabledSetting = sharedPreferenceManager.coverThemeEnabled
-        val initialBlackedOutMode = sharedPreferenceManager.blackedOutModeEnabled
-
-        updateAppCompatDelegateTheme(initialThemePref)
-
-        lastAppliedTheme = initialThemePref
-        lastAppliedCoverThemeEnabled = initialCoverThemeEnabledSetting
-        lastAppliedBlackedOutMode = initialBlackedOutMode
+        themePreferenceState = sharedPreferenceManager.theme
+        blackedOutModeState = sharedPreferenceManager.blackedOutModeEnabled
+        coverThemeEnabledState = sharedPreferenceManager.coverThemeEnabled
+        coverDisplaySizeState = sharedPreferenceManager.coverDisplaySize
 
         setContent {
-            val themePref by viewModel.theme.collectAsState()
-            val blackedOut by viewModel.blackedOutModeEnabled.collectAsState()
-            val coverThemeEnabled by viewModel.coverThemeEnabled.collectAsState()
+            val vmThemePref by viewModel.theme.collectAsState()
+            val vmBlackedOut by viewModel.blackedOutModeEnabled.collectAsState()
+            val vmCoverThemeEnabled by viewModel.coverThemeEnabled.collectAsState()
+            LaunchedEffect(vmThemePref) { themePreferenceState = vmThemePref }
+            LaunchedEffect(vmBlackedOut) { blackedOutModeState = vmBlackedOut }
+            LaunchedEffect(vmCoverThemeEnabled) { coverThemeEnabledState = vmCoverThemeEnabled }
+
+            val themePref = themePreferenceState
+            val blackedOut = blackedOutModeState
+            val coverThemeEnabled = coverThemeEnabledState
+            val coverDisplaySize = coverDisplaySizeState
             val currentContainerSize = LocalWindowInfo.current.containerSize
-            val applyCoverTheme = remember(currentContainerSize, coverThemeEnabled) {
+            val applyCoverTheme = remember(currentContainerSize, coverThemeEnabled, coverDisplaySize) {
                 viewModel.isCoverThemeApplied(currentContainerSize)
             }
 
@@ -673,24 +680,10 @@ class MainActivity : ComponentActivity() {
         viewModel.loadAvailableCalendars()
         viewModel.loadCalendarEvents()
 
-        val currentThemePref = sharedPreferenceManager.theme
-        val currentCoverThemeEnabledSetting = sharedPreferenceManager.coverThemeEnabled
-        val currentBlackedOutMode = sharedPreferenceManager.blackedOutModeEnabled
-
-        if (currentThemePref != lastAppliedTheme ||
-            currentCoverThemeEnabledSetting != lastAppliedCoverThemeEnabled ||
-            currentBlackedOutMode != lastAppliedBlackedOutMode
-        ) {
-            if (currentThemePref != lastAppliedTheme) {
-                updateAppCompatDelegateTheme(currentThemePref)
-            }
-
-            lastAppliedTheme = currentThemePref
-            lastAppliedCoverThemeEnabled = currentCoverThemeEnabledSetting
-            lastAppliedBlackedOutMode = currentBlackedOutMode
-
-            recreate()
-        }
+        themePreferenceState = sharedPreferenceManager.theme
+        blackedOutModeState = sharedPreferenceManager.blackedOutModeEnabled
+        coverThemeEnabledState = sharedPreferenceManager.coverThemeEnabled
+        coverDisplaySizeState = sharedPreferenceManager.coverDisplaySize
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -702,14 +695,6 @@ class MainActivity : ComponentActivity() {
             viewModel.onHomePressed(currentPagerPage)
         }
         viewModel.loadCalendarEvents()
-    }
-
-    private fun updateAppCompatDelegateTheme(themePref: Int) {
-        if (themePref >= 0 && themePref < sharedPreferenceManager.themeFlag.size) {
-            setDefaultNightMode(sharedPreferenceManager.themeFlag[themePref])
-        } else {
-            setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-        }
     }
 }
 
@@ -821,6 +806,10 @@ fun LauncherScreen(
     }
     val hazeState = rememberHazeState()
     val screenHazeState = rememberHazeState()
+    var showGridSizeDialog by remember { mutableStateOf(false) }
+    val appDrawerIsWideScreen = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width.toDp() >= 640.dp
+    }
     var appToEdit by remember { mutableStateOf<AppInfo?>(null) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -942,10 +931,10 @@ fun LauncherScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = liveContentAlpha }
-                    .then(
-                        if (appToEdit != null && blurAvailable) Modifier.hazeSource(screenHazeState)
-                        else Modifier
-                    )
+                    // Always registered: when the edit dialog opens we fade this layer to 0, and a
+                    // source that only registers on that same frame has not drawn yet, which
+                    // leaves the scrim with an empty layer.
+                    .hazeSource(screenHazeState)
             ) {
                 Box(
                     modifier = Modifier
@@ -1087,6 +1076,7 @@ fun LauncherScreen(
                             onToggleLayout = { viewModel.setGridLayout(!isGridLayout) },
                             appDrawerGridSize = appDrawerGridSize,
                             onGridSizeChange = { viewModel.setAppDrawerGridSize(it) },
+                            onOpenGridSizeDialog = { showGridSizeDialog = true },
                             iconSizeScale = appIconSizeScale,
                             onProgress = { drawerInteractiveProgress = it },
                             blurEnabled = blurSetting,
@@ -1208,12 +1198,37 @@ fun LauncherScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .hazeEffect(screenHazeState)
+                        .hazeBlur(input = HazeInput.Sources(screenHazeState))
+                        .background(Color.Black.copy(alpha = 0.32f))
                 ) {
                     AppEditDialog(
                         app = app,
                         viewModel = viewModel,
                         onDismiss = { appToEdit = null }
+                    )
+                }
+            }
+
+            // Byte-for-byte the same scrim as AppEditDialog above, which is the known-good
+            // reference: default Haze style (full strength) over the same `screenHazeState`, plus
+            // the same 0.32f dark backing. An animated `HazeBlurStyle { alpha(progress) }` was tried
+            // here before and rendered noticeably weaker than the edit dialog, because the alpha
+            // multiplies the whole effect.
+            if (showGridSizeDialog) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .hazeBlur(input = HazeInput.Sources(screenHazeState))
+                        .background(Color.Black.copy(alpha = 0.32f))
+                ) {
+                    AppDrawerGridSizeDialog(
+                        selected = appDrawerGridSize,
+                        isTablet = appDrawerIsWideScreen,
+                        onSelect = {
+                            viewModel.setAppDrawerGridSize(it)
+                            showGridSizeDialog = false
+                        },
+                        onDismiss = { showGridSizeDialog = false }
                     )
                 }
             }

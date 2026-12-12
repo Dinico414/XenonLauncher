@@ -1,9 +1,14 @@
 package com.xenonware.launcher.viewmodel.classes
 
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -38,11 +43,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.xenon.mylibrary.res.LocalSettingsDefaults
+import com.xenon.mylibrary.res.SettingsGroup
 import com.xenon.mylibrary.res.SettingsSwitchTile
 import com.xenon.mylibrary.res.SettingsTile
 import com.xenon.mylibrary.res.SettingsTileContext
 import com.xenon.mylibrary.res.XenonDialog
 import com.xenon.mylibrary.res.XenonIcon
+import com.xenon.mylibrary.res.resolved
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenon.mylibrary.values.LargeMediumPadding
 import com.xenon.mylibrary.values.LargestBiggerSpacing
@@ -51,7 +59,9 @@ import com.xenon.mylibrary.values.MediumPadding
 import com.xenon.mylibrary.values.SmallSpacing
 import com.xenonware.launcher.R
 import com.xenonware.launcher.viewmodel.DevSettingsViewModel
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.rememberHazeState
 
 @Composable
@@ -75,38 +85,48 @@ fun DevSettingsItems(
 
     val hazeState = rememberHazeState()
 
+    val settingsDefaults = LocalSettingsDefaults.current.resolved()
+
+    val crashLogSubtitle =
+        if (crashLogExists) stringResource(R.string.recent_crashes) else stringResource(R.string.no_crashes)
 
     Column(modifier = Modifier.padding(LargestPadding)) {
-        SettingsSwitchTile(
-            title = stringResource(R.string.enable_dev_mode),
-            checked = devModeEnabled,
-            onCheckedChange = { viewModel.setDeveloperModeEnabled(it) },
-            onClick = { viewModel.setDeveloperModeEnabled(!devModeEnabled) },
-            mainContextFont = mainContextFont,
-            subContextFont = subContextFont
-        )
 
-        SettingsSwitchTile(
-            title = stringResource(R.string.experimental_options),
-            subtitle = stringResource(R.string.experimental_options_description),
-            checked = experimentalOptionsEnabled,
-            onCheckedChange = { viewModel.setExperimentalOptionsEnabled(it) },
-            onClick = { viewModel.setExperimentalOptionsEnabled(!experimentalOptionsEnabled) },
-            modifier = Modifier.padding(top = LargestPadding),
-            mainContextFont = mainContextFont,
-            subContextFont = subContextFont
-        )
+        SettingsGroup {
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(R.string.enable_dev_mode),
+                    checked = devModeEnabled,
+                    onCheckedChange = { viewModel.setDeveloperModeEnabled(it) },
+                    onClick = { viewModel.setDeveloperModeEnabled(!devModeEnabled) },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(R.string.experimental_options),
+                    subtitle = stringResource(R.string.experimental_options_description),
+                    checked = experimentalOptionsEnabled,
+                    onCheckedChange = { viewModel.setExperimentalOptionsEnabled(it) },
+                    onClick = { viewModel.setExperimentalOptionsEnabled(!experimentalOptionsEnabled) },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+        }
 
-        val crashLogSubtitle = if (crashLogExists) stringResource(R.string.recent_crashes) else stringResource(R.string.no_crashes)
-        
-        SettingsTileContext(
-            title = stringResource(R.string.crash_logs),
-            subtitle = crashLogSubtitle,
-            icon = { XenonIcon(Icons.Rounded.BugReport).Render(Modifier) },
-            showContext = true,
-            modifier = Modifier.padding(top = LargestPadding),
-            mainContextFont = mainContextFont,
-            subContextFont = subContextFont,
+        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
+
+        SettingsGroup {
+            item {
+                SettingsTileContext(
+                    title = stringResource(R.string.crash_logs),
+                    subtitle = crashLogSubtitle,
+                    icon = { XenonIcon(Icons.Rounded.BugReport).Render(Modifier) },
+                    showContext = true,
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
             contextContent = {
                 Column(
                     modifier = Modifier
@@ -182,9 +202,11 @@ fun DevSettingsItems(
                 }
             }
         )
+            }
 
-        SettingsTileContext(
-            title = stringResource(R.string.media_debug),
+            item {
+                SettingsTileContext(
+                    title = stringResource(R.string.media_debug),
             subtitle = stringResource(R.string.media_debug_description),
             icon = { XenonIcon(Icons.Rounded.MusicNote).Render(Modifier) },
             showContext = true,
@@ -212,9 +234,11 @@ fun DevSettingsItems(
                 }
             }
         )
+            }
 
-        SettingsTileContext(
-            title = stringResource(R.string.notification_debug),
+            item {
+                SettingsTileContext(
+                    title = stringResource(R.string.notification_debug),
             subtitle = stringResource(R.string.notification_debug_description),
             icon = { XenonIcon(Icons.Rounded.Notifications).Render(Modifier) },
             showContext = true,
@@ -242,23 +266,55 @@ fun DevSettingsItems(
                 }
             }
         )
+            }
+        }
 
-        SettingsTile(
-            title = stringResource(R.string.force_setup_flow),
-            subtitle = stringResource(R.string.force_setup_flow_description),
-            icon = { XenonIcon(Icons.Rounded.RestartAlt).Render(Modifier) },
-            onClick = { viewModel.restartSetup() },
-            modifier = Modifier.padding(top = LargestPadding),
-            mainContextFont = mainContextFont,
-            subContextFont = subContextFont
+        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
+
+        SettingsGroup {
+            item {
+                SettingsTile(
+                    title = stringResource(R.string.force_setup_flow),
+                    subtitle = stringResource(R.string.force_setup_flow_description),
+                    icon = { XenonIcon(Icons.Rounded.RestartAlt).Render(Modifier) },
+                    onClick = { viewModel.restartSetup() },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+        }
+
+        // A single scrim for whichever dialog is open. It fades in and out on its own clock
+        // rather than appearing/disappearing with each dialog, so the blur ramps instead of
+        // popping. One scrim also means the haze never stacks when dialogs swap.
+        val isAnyDialogOpen = showCrashLogDialog || showMediaDumpDialog || showNotificationDumpDialog
+
+        val dialogHazeProgress by animateFloatAsState(
+            targetValue = if (isAnyDialogOpen) 1f else 0f,
+            animationSpec = tween(durationMillis = 300, easing = EaseOut),
+            label = "dialogHazeProgress"
         )
 
-        if (showCrashLogDialog) {
+        // Haze 2 reads animated snapshot state inside the Style block, so the scrim ramps without
+        // recomposing the hazeBlur call site.
+        val dialogHazeStyle = remember {
+            HazeBlurStyle {
+                alpha(dialogHazeProgress)
+            }
+        }
+
+        if (dialogHazeProgress > 0f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
+                    .hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = dialogHazeStyle
+                    )
+            )
+        }
+
+        if (showCrashLogDialog) {
             XenonDialog(
                 onDismissRequest = { showCrashLogDialog = false },
                 title = stringResource(R.string.crash_log),
@@ -272,14 +328,9 @@ fun DevSettingsItems(
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(MediumPadding)
                 )
-            }}
+            }
         }
         if (showMediaDumpDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
             XenonDialog(
                 onDismissRequest = { showMediaDumpDialog = false },
                 title = stringResource(R.string.media_state_dump),
@@ -308,41 +359,34 @@ fun DevSettingsItems(
                     }
                 }
             }
-            }
         }
 
         if (showNotificationDumpDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
+            XenonDialog(
+                onDismissRequest = { showNotificationDumpDialog = false },
+                title = stringResource(R.string.notification_dump),
+                confirmButtonText = stringResource(R.string.close),
+                onConfirmButtonClick = { showNotificationDumpDialog = false },
+                mainContextFont = mainContextFont,
+                subContextFont = subContextFont
             ) {
-                XenonDialog(
-                    onDismissRequest = { showNotificationDumpDialog = false },
-                    title = stringResource(R.string.notification_dump),
-                    confirmButtonText = stringResource(R.string.close),
-                    onConfirmButtonClick = { showNotificationDumpDialog = false },
-                    mainContextFont = mainContextFont,
-                    subContextFont = subContextFont
-                ) {
-                    val scrollState = rememberScrollState()
-                    Column {
-                        TextButton(
-                            onClick = { viewModel.copyToClipboard(currentNotificationDump) },
-                            modifier = Modifier.align(Alignment.End).padding(end = MediumPadding)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                XenonIcon(Icons.Rounded.ContentCopy).Render(Modifier.size(18.dp))
-                                Text(stringResource(R.string.copy))
-                            }
+                val scrollState = rememberScrollState()
+                Column {
+                    TextButton(
+                        onClick = { viewModel.copyToClipboard(currentNotificationDump) },
+                        modifier = Modifier.align(Alignment.End).padding(end = MediumPadding)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            XenonIcon(Icons.Rounded.ContentCopy).Render(Modifier.size(18.dp))
+                            Text(stringResource(R.string.copy))
                         }
-                        Box(modifier = Modifier.heightIn(max = 400.dp).verticalScroll(scrollState)) {
-                            Text(
-                                text = currentNotificationDump,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(MediumPadding)
-                            )
-                        }
+                    }
+                    Box(modifier = Modifier.heightIn(max = 400.dp).verticalScroll(scrollState)) {
+                        Text(
+                            text = currentNotificationDump,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(MediumPadding)
+                        )
                     }
                 }
             }

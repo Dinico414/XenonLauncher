@@ -67,6 +67,9 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -206,11 +209,11 @@ import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.matches
 import com.xenonware.launcher.util.subFontFamily
 import com.xenonware.launcher.viewmodel.LauncherViewModel
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -253,6 +256,7 @@ fun AppDrawer(
     onDockVisibilityChange: (Boolean) -> Unit = {},
     moveWebSearch: Boolean = false,
     hideDockInAppDrawer: Boolean = false,
+    onOpenGridSizeDialog: () -> Unit = {},
     onEditApp: (AppInfo) -> Unit
 ) {
     val dragDropState = LocalDragDropState.current
@@ -363,7 +367,6 @@ fun AppDrawer(
     }
 
     var showMenu by remember { mutableStateOf(false) }
-    var showGridSizeDialog by remember { mutableStateOf(false) }
     var searchResultMenuApp by remember { mutableStateOf<AppInfo?>(null) }
     var appMenuInfo by remember { mutableStateOf<Pair<AppInfo, Offset>?>(null) }
     var drawerOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -1063,6 +1066,12 @@ fun AppDrawer(
                     }
                 )
                 .graphicsLayer(clip = false)
+                // NOTE: this sheet must NOT be a hazeSource. Every haze effect inside the drawer
+                // (the search bar, the menu disc) resolves through `hazeState`, and whatever the
+                // node carrying the effect has already drawn is not available to it. Registering
+                // the sheet here collapsed those effects onto themselves - the search bar lost its
+                // blur entirely. The dialog scrim solves this differently: it lives above this
+                // sheet in MainActivity and samples sources that sit outside it.
                 .background(
                     containerColor,
                     run {
@@ -1754,7 +1763,7 @@ onLongPressCancelled = { appMenuInfo = null },
                                     }),
                                 MenuItem(
                                     text = stringResource(R.string.grid_columns),
-                                    onClick = { showGridSizeDialog = true },
+                                    onClick = onOpenGridSizeDialog,
                                     dismissOnClick = true,
                                     leadingIcon = {
                                         Icon(
@@ -1820,17 +1829,10 @@ onLongPressCancelled = { appMenuInfo = null },
             hazeState = if (blurEnabled) hazeState else null
         )
 
-        if (showGridSizeDialog) {
-            AppDrawerGridSizeDialog(
-                selected = appDrawerGridSize,
-                isTablet = isWideScreen,
-                onSelect = {
-                    onGridSizeChange(it)
-                    showGridSizeDialog = false
-                },
-                onDismiss = { showGridSizeDialog = false }
-            )
-        }
+        // The grid-size dialog and its scrim are composed in MainActivity, next to the
+        // AppEditDialog scrim, so both dialogs sample the same window-wide source and neither lives
+        // inside this drawer's blur layer or its translate/scale transform. AppDrawer only raises
+        // the request through `onOpenGridSizeDialog`.
     }
 }
 
@@ -1840,7 +1842,7 @@ onLongPressCancelled = { appMenuInfo = null },
  * current counts are shown underneath so the effect is never a guess.
  */
 @Composable
-private fun AppDrawerGridSizeDialog(
+internal fun AppDrawerGridSizeDialog(
     selected: AppDrawerGridSize,
     isTablet: Boolean,
     onSelect: (AppDrawerGridSize) -> Unit,
@@ -1852,8 +1854,6 @@ private fun AppDrawerGridSizeDialog(
         title = stringResource(R.string.grid_columns),
         mainContextFont = mainFontFamily,
         subContextFont = subFontFamily,
-        actionButton1Text = stringResource(R.string.cancel),
-        onActionButton1Click = onDismiss,
         contentManagesScrolling = true
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2020,7 +2020,6 @@ private val MenuBadgeGap = MediumSpacer
  * [hazeState] is given, opaque surfaceContainer otherwise, same shadow as the card.
  * Placement and animation are [MenuAppBadge]'s job.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun MenuAppDisc(app: AppInfo, hazeState: HazeState?) {
     val icon = remember(app) { app.icon?.toBitmap()?.asImageBitmap() }
@@ -2032,7 +2031,10 @@ private fun MenuAppDisc(app: AppInfo, hazeState: HazeState?) {
             .clip(CircleShape)
             .then(
                 if (hazeState != null) {
-                    Modifier.hazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
+                    Modifier.hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = HazeMaterials.ultraThin()
+                    )
                 } else Modifier
             )
             .background(colorScheme.surfaceContainer.copy(alpha = if (hazeState != null) 0.4f else 1f)),

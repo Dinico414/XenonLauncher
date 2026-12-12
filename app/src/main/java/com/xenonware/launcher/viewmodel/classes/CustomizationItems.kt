@@ -50,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -58,23 +57,25 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xenon.mylibrary.R
+import com.xenon.mylibrary.res.LocalSettingsDefaults
+import com.xenon.mylibrary.res.LocalTilePosition
+import com.xenon.mylibrary.res.SettingsGroup
 import com.xenon.mylibrary.res.SettingsSwitchMenuTile
 import com.xenon.mylibrary.res.SettingsSwitchTile
 import com.xenon.mylibrary.res.SettingsSwitchTileContext
 import com.xenon.mylibrary.res.SettingsTile
 import com.xenon.mylibrary.res.SettingsTileContext
 import com.xenon.mylibrary.res.XenonSingleChoiceButtonGroup
+import com.xenon.mylibrary.res.resolved
+import com.xenon.mylibrary.res.tileShape
 import com.xenon.mylibrary.theme.LayoutType
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenon.mylibrary.values.BiggestCornerRadius
 import com.xenon.mylibrary.values.BiggestSpacing
 import com.xenon.mylibrary.values.ExtraLargeCornerRadius
-import com.xenon.mylibrary.values.ExtraLargeSpacing
-import com.xenon.mylibrary.values.ExtraLargerCornerRadius
 import com.xenon.mylibrary.values.HugerSpacing
 import com.xenon.mylibrary.values.LargeMediumPadding
 import com.xenon.mylibrary.values.LargeMediumSpacer
@@ -85,10 +86,7 @@ import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.MediumSmallSpacing
 import com.xenon.mylibrary.values.MediumSmallerCornerRadius
 import com.xenon.mylibrary.values.MediumSpacer
-import com.xenon.mylibrary.values.NoCornerRadius
-import com.xenon.mylibrary.values.SmallCornerRadius
 import com.xenon.mylibrary.values.SmallSpacer
-import com.xenon.mylibrary.values.SmallerSpacer
 import com.xenon.mylibrary.values.SmallerStroke
 import com.xenonware.launcher.R.string
 import com.xenonware.launcher.model.AppInfo
@@ -129,48 +127,27 @@ import kotlin.time.Duration.Companion.milliseconds
 fun CustomizationItems(
     viewModel: SettingsViewModel,
     layoutType: LayoutType = LayoutType.COMPACT,
-    innerGroupRadius: Dp = SmallCornerRadius,
-    outerGroupRadius: Dp = ExtraLargerCornerRadius,
-    innerGroupSpacing: Dp = SmallerSpacer,
-    outerGroupSpacing: Dp = ExtraLargeSpacing,
-    tileBackgroundColor: Color = MaterialTheme.colorScheme.surfaceBright,
+    // The group radii, group spacings and shape override are gone: a tile inside a SettingsGroup
+    // takes its shape from its position in the group, so passing one per tile is exactly what this
+    // refactor removed. The overrides that used to sit behind `useGroupStyling` are still honoured
+    // by the library, which re-resolves them from the theme's SettingsDefaults.
+    // The two content colours stay because the slider and picker cards inside the tiles' expanded
+    // content are plain Text/Row content, not tiles, so they still need explicit colours.
     tileContentColor: Color = MaterialTheme.colorScheme.onSurface,
     tileSubtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    tileShapeOverride: Shape? = null,
     useGroupStyling: Boolean = true,
     mainContextFont: FontFamily = QuicksandTitleVariable,
     subContextFont: FontFamily? = null,
     onShowHiddenApps: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val actualInnerGroupRadius = if (useGroupStyling) innerGroupRadius else NoCornerRadius
-    val actualOuterGroupRadius = if (useGroupStyling) outerGroupRadius else NoCornerRadius
-    val actualInnerGroupSpacing = if (useGroupStyling) innerGroupSpacing else NoCornerRadius
-    val actualOuterGroupSpacing = if (useGroupStyling) outerGroupSpacing else NoCornerRadius
 
-    val topShape = if (useGroupStyling) RoundedCornerShape(
-        bottomStart = actualInnerGroupRadius,
-        bottomEnd = actualInnerGroupRadius,
-        topStart = actualOuterGroupRadius,
-        topEnd = actualOuterGroupRadius
-    ) else RoundedCornerShape(NoCornerRadius)
-
-    val standaloneShape = if (useGroupStyling) RoundedCornerShape(actualOuterGroupRadius)
-    else RoundedCornerShape(NoCornerRadius)
-
-    val middleShape = if (useGroupStyling) RoundedCornerShape(
-        topStart = actualInnerGroupRadius,
-        topEnd = actualInnerGroupRadius,
-        bottomStart = actualInnerGroupRadius,
-        bottomEnd = actualInnerGroupRadius
-    ) else RoundedCornerShape(NoCornerRadius)
-
-    val bottomShape = if (useGroupStyling) RoundedCornerShape(
-        topStart = actualInnerGroupRadius,
-        topEnd = actualInnerGroupRadius,
-        bottomStart = actualOuterGroupRadius,
-        bottomEnd = actualOuterGroupRadius
-    ) else RoundedCornerShape(NoCornerRadius)
+    val settingsDefaults = LocalSettingsDefaults.current.resolved()
+    // SettingsTileContext / SettingsSwitchTileContext do not resolve their colours or shape from the
+    // surrounding SettingsGroup, so they are handed the group's values explicitly at every call site.
+    val groupTileBackgroundColor = settingsDefaults.tileBackgroundColor
+    val groupTileContentColor = settingsDefaults.tileContentColor
+    val groupTileSubtitleColor = settingsDefaults.tileSubtitleColor
 
     val showClock by viewModel.showClockAtAGlance.collectAsState()
     val clockSizeScale by viewModel.clockSizeScale.collectAsState()
@@ -223,790 +200,82 @@ fun CustomizationItems(
     val fabSwipeUpValue by viewModel.fabSwipeUpValue.collectAsState()
     val apps by viewModel.apps.collectAsState()
 
-    Column {
+    Column(modifier = Modifier.fillMaxWidth()) {
         // --- App Drawer & Icons ---
-        Column {
-            SettingsSwitchTile(
-                title = stringResource(id = string.grid_layout),
-                subtitle = if (isGridLayout) stringResource(id = string.using_grid_view) else stringResource(
-                    id = string.using_list_view
-                ),
-                checked = isGridLayout,
-                onCheckedChange = { viewModel.setGridLayout(it) },
-                onClick = { viewModel.setGridLayout(!isGridLayout) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_grid),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: topShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-            SettingsTile(
-                title = stringResource(id = string.global_icon_pack),
-                subtitle = if (globalIconPack != null) {
-                    val pack = remember(globalIconPack) {
-                        viewModel.getInstalledIconPacks()
-                            .find { it.activityInfo.packageName == globalIconPack }
-                    }
-                    pack?.loadLabel(context.packageManager)?.toString() ?: globalIconPack!!
-                } else stringResource(string.system_default),
-                onClick = { viewModel.setShowGlobalIconPackDialog(true) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_package),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-            // Icon size slider. Placed right under the icon pack picker, since both size and
-            // appearance of the drawer icons belong together.
-            SettingsTileContext(
-                title = stringResource(string.app_icon_size),
-                subtitle = stringResource(string.app_icon_size_description),
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_grid),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                showContext = true,
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                enableRipple = false,
-                contextContent = {
-                    // Local to this tile: haptics should fire once per slider step, not per pixel.
-                    val haptic = LocalHapticFeedback.current
-                    DockSliderContainer(
-                        modifier = Modifier.padding(
-                            start = LargestPadding,
-                            end = LargestPadding,
-                            bottom = LargestPadding
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(SmallSpacer)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(string.app_icon_size),
-                                    color = tileSubtitleColor,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontFamily = mainContextFont
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                // Flag the stock value so the user can tell it apart from a deliberate pick.
-                                val isDefaultSize =
-                                    appIconSizePercent(appIconSizeScale) == DEFAULT_APP_ICON_PERCENT
-                                Text(
-                                    text = if (isDefaultSize) {
-                                        stringResource(
-                                            string.app_icon_size_value_default,
-                                            appIconSizePercent(appIconSizeScale)
-                                        )
-                                    } else {
-                                        stringResource(
-                                            string.app_icon_size_value,
-                                            appIconSizePercent(appIconSizeScale)
-                                        )
-                                    },
-                                    color = if (isDefaultSize) tileSubtitleColor else tileContentColor,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontFamily = mainContextFont,
-                                        fontWeight = if (isDefaultSize) FontWeight.Normal else FontWeight.Bold
-                                    )
-                                )
-                            }
-
-                            var lastIconSizeTick by remember {
-                                mutableIntStateOf(appIconSizePercent(appIconSizeScale))
-                            }
-                            @Suppress("DEPRECATION")
-                            Slider(
-                                value = appIconSizeScale,
-                                onValueChange = { raw ->
-                                    viewModel.setAppIconSizeScale(raw)
-                                    val percent = appIconSizePercent(raw)
-                                    if (percent != lastIconSizeTick) {
-                                        lastIconSizeTick = percent
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                },
-                                valueRange = MIN_APP_ICON_SIZE_SCALE..MAX_APP_ICON_SIZE_SCALE,
-                                steps = APP_ICON_SIZE_SLIDER_STEPS,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            // The slider's own endpoints, so the available range is obvious.
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "$MIN_APP_ICON_PERCENT%",
-                                    color = tileSubtitleColor,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = subContextFont ?: mainContextFont
-                                    )
-                                )
-                                Text(
-                                    text = "$MAX_APP_ICON_PERCENT%",
-                                    color = tileSubtitleColor,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = subContextFont ?: mainContextFont
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-            )
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-            // Icon Shape Selector
-            SettingsTileContext(
-                title = stringResource(id = string.icon_shape),
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_shape),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                enableRipple = false,
-                contextContent = {
-                    val entries = IconShape.entries
-                    val interactionSources = remember { entries.map { MutableInteractionSource() } }
-                    val pressedStates = remember {
-                        mutableStateListOf<Boolean>().apply {
-                            repeat(entries.size) {
-                                add(false)
-                            }
-                        }
-                    }
-
-                    entries.forEachIndexed { index, _ ->
-                        LaunchedEffect(interactionSources[index]) {
-                            var pressStartTime = 0L
-                            interactionSources[index].interactions.collect { interaction ->
-                                when (interaction) {
-                                    is PressInteraction.Press -> {
-                                        pressedStates[index] = true
-                                        pressStartTime = System.currentTimeMillis()
-                                    }
-
-                                    is PressInteraction.Release -> {
-                                        val duration = System.currentTimeMillis() - pressStartTime
-                                        if (duration < 200) delay((200 - duration).milliseconds)
-                                        pressedStates[index] = false
-                                    }
-
-                                    is PressInteraction.Cancel -> pressedStates[index] = false
-                                }
-                            }
-                        }
-                    }
-
-                    val pressedIndex = pressedStates.indexOfFirst { it }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = LargestPadding,
-                                end = LargestPadding,
-                                bottom = LargestPadding
-                            )
-                            .clip(RoundedCornerShape(ExtraLargeCornerRadius))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
-                            .padding(vertical = LargeMediumPadding)
-                            .horizontalScroll(rememberScrollState())
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(horizontal = LargeMediumPadding)
-                                .height(HugerSpacing),
-                            horizontalArrangement = Arrangement.spacedBy(LargeMediumSpacer),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            entries.forEachIndexed { index, shape ->
-                                val isSelected = shape == drawerIconShape
-                                val isPressed = pressedStates[index]
-                                val isNeighborPressed =
-                                    pressedIndex != -1 && abs(index - pressedIndex) == 1
-
-                                val targetWidth = when {
-                                    isPressed -> {
-                                        val neighbors =
-                                            if (index == 0 || index == entries.size - 1) 1 else 2
-                                        HugerSpacing + (if (neighbors == 1) MediumSmallSpacing else LargeMediumSpacer)
-                                    }
-
-                                    isNeighborPressed -> 58.dp
-                                    else -> HugerSpacing
-                                }
-
-                                val containerWidth by animateDpAsState(
-                                    targetValue = targetWidth,
-                                    label = "containerWidth",
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMedium
-                                    )
-                                )
-
-                                val containerRadius by animateDpAsState(
-                                    targetValue = when {
-                                        isPressed -> MediumSmallerCornerRadius
-                                        isSelected -> LargestCornerRadius
-                                        else -> BiggestCornerRadius
-                                    },
-                                    label = "containerRadius",
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMedium
-                                    )
-                                )
-
-                                val containerShape = RoundedCornerShape(containerRadius)
-
-                                Box(
-                                    modifier = Modifier
-                                        .width(containerWidth)
-                                        .fillMaxHeight()
-                                        .clip(containerShape)
-                                        .background(
-                                            if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest.copy(
-                                                alpha = 0.5f
-                                            )
-                                        )
-                                        .border(
-                                            width = SmallerStroke,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            shape = containerShape
-                                        )
-                                        .clickable(
-                                            interactionSource = interactionSources[index],
-                                            indication = null
-                                        ) { viewModel.setDrawerIconShape(shape) }
-                                        .padding(LargeMediumPadding),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(BiggestSpacing)
-                                            .clip(shape.getShape())
-                                            .background(if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            )
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-            SettingsSwitchTile(
-                title = stringResource(string.app_labels),
-                subtitle = if (appLabelsEnabled) stringResource(string.show_app_labels) else stringResource(
-                    id = string.hide_app_labels
-                ),
-                checked = appLabelsEnabled,
-                onCheckedChange = { viewModel.setAppLabelsEnabled(it) },
-                onClick = { viewModel.setAppLabelsEnabled(!appLabelsEnabled) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_visibility_off),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-            SettingsSwitchTile(
-                title = stringResource(id = string.icon_shadows),
-                subtitle = stringResource(id = string.apply_depth_description),
-                checked = drawerIconShadow,
-                onCheckedChange = { viewModel.setDrawerIconShadow(it) },
-                onClick = { viewModel.setDrawerIconShadow(!drawerIconShadow) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_shadow),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: bottomShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-        }
-        Spacer(Modifier.height(actualOuterGroupSpacing))
-
-        // --- Search & Keyboard Tweaks ---
-        Column {
-            // Sits first in the group so the pager-wide toggle is not buried under the search
-            // options; it applies to the home pages, not to search.
-            SettingsSwitchTile(
-                title = stringResource(id = string.infinite_scroll),
-                subtitle = stringResource(id = string.infinite_scroll_description),
-                checked = infiniteScroll,
-                onCheckedChange = { viewModel.setInfiniteScroll(it) },
-                onClick = { viewModel.setInfiniteScroll(!infiniteScroll) },
-                icon = {
-                    Icon(
-                        Icons.Rounded.Refresh,
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: topShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-            SettingsSwitchTile(
-                title = stringResource(id = string.advanced_search),
-                subtitle = stringResource(id = string.advanced_search_description),
-                checked = advancedSearchEnabled,
-                onCheckedChange = { viewModel.setAdvancedSearchEnabled(it) },
-                onClick = { viewModel.setAdvancedSearchEnabled(!advancedSearchEnabled) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_search_advanced),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-            SettingsSwitchMenuTile(
-                title = stringResource(id = string.show_hidden_apps),
-                subtitle = stringResource(id = string.show_hidden_apps_description),
-                checked = showHiddenAppsInSearch,
-                onCheckedChange = { viewModel.setShowHiddenAppsInSearch(it) },
-                onClick = onShowHiddenApps,
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_hide),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-            SettingsSwitchTileContext(
-                title = stringResource(id = string.move_with_keyboard),
-                subtitle = if (dockSafeDrawIme) stringResource(id = string.dock_move_up_description) else stringResource(
-                    id = string.dock_stay_bottom_description
-                ),
-                checked = dockSafeDrawIme,
-                onCheckedChange = { viewModel.setDockSafeDrawIme(it) },
-                onClick = { viewModel.setDockSafeDrawIme(!dockSafeDrawIme) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_keyboard_move),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                showContext = dockSafeDrawIme && (layoutType == LayoutType.SMALL || layoutType == LayoutType.COMPACT),
-                contextContent = {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = LargestPadding,
-                                end = LargestPadding,
-                                bottom = LargestPadding
-                            )
-                            .clip(RoundedCornerShape(ExtraLargeCornerRadius))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
-                            .padding(LargeMediumPadding),
-                        verticalArrangement = Arrangement.spacedBy(MediumSpacer)
-                    ) {
-                        ContextToggleItem(
-                            title = stringResource(id = string.move_only_in_portrait),
-                            checked = dockSafeDrawImePortraitOnly,
-                            onCheckedChange = { viewModel.setDockSafeDrawImePortraitOnly(it) },
-                            description = stringResource(id = string.move_only_in_portrait_description),
-                            contentColor = tileContentColor,
-                            subtitleColor = tileSubtitleColor
-                        )
-                        ContextToggleItem(
-                            title = stringResource(id = string.hardware_keyboard_only),
-                            checked = dockSafeDrawImeHardwareKeyboardOnly,
-                            onCheckedChange = { viewModel.setDockSafeDrawImeHardwareKeyboardOnly(it) },
-                            description = stringResource(id = string.hardware_keyboard_only_description),
-                            contentColor = tileContentColor,
-                            subtitleColor = tileSubtitleColor
-                        )
-                    }
-                }
-            )
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-            SettingsSwitchTileContext(
-                title = stringResource(id = string.open_keyboard),
-                subtitle = stringResource(id = string.focus_search_description),
-                checked = openKeyboard,
-                onCheckedChange = { viewModel.setOpenKeyboard(it) },
-                onClick = { viewModel.setOpenKeyboard(!openKeyboard) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_keyboard),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: bottomShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                showContext = openKeyboard && (layoutType == LayoutType.SMALL || layoutType == LayoutType.COMPACT),
-                contextContent = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = LargestPadding,
-                                end = LargestPadding,
-                                bottom = LargestPadding
-                            )
-                            .clip(RoundedCornerShape(ExtraLargeCornerRadius))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
-                            .clickable { viewModel.setOpenKeyboardPortraitOnly(!openKeyboardPortraitOnly) }
-                            .padding(LargeMediumPadding)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(id = string.open_only_in_portrait),
-                                    color = tileContentColor,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    stringResource(id = string.open_only_in_portrait_description),
-                                    color = tileSubtitleColor,
-                                    fontSize = 14.sp
-                                )
-                            }
-                            Spacer(Modifier.width(MediumSpacer))
-                            Checkbox(
-                                checked = openKeyboardPortraitOnly,
-                                onCheckedChange = { viewModel.setOpenKeyboardPortraitOnly(it) },
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = MaterialTheme.colorScheme.primary,
-                                    uncheckedColor = tileSubtitleColor
-                                )
-                            )
-                        }
-                    }
-                }
-            )
-        }
-        Spacer(Modifier.height(actualOuterGroupSpacing))
-
-        // --- Action Button / FAB ---
-        Column {
-            SettingsSwitchTile(
-                title = stringResource(string.hide_action_button),
-                subtitle = stringResource(string.hide_action_button_description),
-                checked = hideActionButton,
-                onCheckedChange = { viewModel.setHideActionButton(it) },
-                onClick = { viewModel.setHideActionButton(!hideActionButton) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_touch_off),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: if (hideActionButton) standaloneShape else topShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-            if (!hideActionButton) {
-                Spacer(Modifier.height(actualInnerGroupSpacing))
-                SettingsTile(
-                    title = stringResource(id = string.fab_single_tap),
-                    subtitle = getFabActionTitle(fabSingleTapAction, fabSingleTapValue, apps),
-                    onClick = { viewModel.setShowFabConfig(FabConfigMode.SINGLE) },
+        SettingsGroup {
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(id = string.grid_layout),
+                    subtitle = if (isGridLayout) stringResource(id = string.using_grid_view) else stringResource(
+                        id = string.using_list_view
+                    ),
+                    checked = isGridLayout,
+                    onCheckedChange = { viewModel.setGridLayout(it) },
+                    onClick = { viewModel.setGridLayout(!isGridLayout) },
                     icon = {
                         Icon(
-                            painterResource(R.drawable.ic_touch_app),
+                            painterResource(R.drawable.ic_grid),
                             null,
                             tint = tileSubtitleColor
                         )
                     },
-                    shape = tileShapeOverride ?: middleShape,
-                    backgroundColor = tileBackgroundColor,
-                    contentColor = tileContentColor,
-                    subtitleColor = tileSubtitleColor,
-                    mainContextFont = mainContextFont,
-                    subContextFont = subContextFont
-                )
-                Spacer(Modifier.height(actualInnerGroupSpacing))
-                SettingsTile(
-                    title = stringResource(id = string.fab_double_tap),
-                    subtitle = getFabActionTitle(fabDoubleTapAction, fabDoubleTapValue, apps),
-                    onClick = { viewModel.setShowFabConfig(FabConfigMode.DOUBLE) },
-                    icon = {
-                        Icon(
-                            painterResource(R.drawable.ic_touch_double),
-                            null,
-                            tint = tileSubtitleColor
-                        )
-                    },
-                    shape = tileShapeOverride ?: middleShape,
-                    backgroundColor = tileBackgroundColor,
-                    contentColor = tileContentColor,
-                    subtitleColor = tileSubtitleColor,
-                    mainContextFont = mainContextFont,
-                    subContextFont = subContextFont
-                )
-                Spacer(Modifier.height(actualInnerGroupSpacing))
-                SettingsTile(
-                    title = stringResource(id = string.fab_long_press),
-                    subtitle = getFabActionTitle(fabLongPressAction, fabLongPressValue, apps),
-                    onClick = { viewModel.setShowFabConfig(FabConfigMode.LONG) },
-                    icon = {
-                        Icon(
-                            painterResource(R.drawable.ic_touch_long),
-                            null,
-                            tint = tileSubtitleColor
-                        )
-                    },
-                    shape = tileShapeOverride ?: middleShape,
-                    backgroundColor = tileBackgroundColor,
-                    contentColor = tileContentColor,
-                    subtitleColor = tileSubtitleColor,
-                    mainContextFont = mainContextFont,
-                    subContextFont = subContextFont
-                )
-                Spacer(Modifier.height(actualInnerGroupSpacing))
-                SettingsTile(
-                    title = stringResource(id = string.fab_swipe_up),
-                    subtitle = getFabActionTitle(fabSwipeUpAction, fabSwipeUpValue, apps),
-                    onClick = { viewModel.setShowFabConfig(FabConfigMode.SWIPE_UP) },
-                    icon = {
-                        Icon(
-                            painterResource(R.drawable.ic_touch_swipe_up),
-                            null,
-                            tint = tileSubtitleColor
-                        )
-                    },
-                    shape = tileShapeOverride ?: bottomShape,
-                    backgroundColor = tileBackgroundColor,
-                    contentColor = tileContentColor,
-                    subtitleColor = tileSubtitleColor,
                     mainContextFont = mainContextFont,
                     subContextFont = subContextFont
                 )
             }
-        }
-        Spacer(Modifier.height(actualOuterGroupSpacing))
-
-        // --- Notification Badges Tweaks ---
-        Column {
-            SettingsTileContext(
-                title = stringResource(id = string.notification_badges),
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_badge),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: standaloneShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                enableRipple = false,
-                contextContent = {
-                    XenonSingleChoiceButtonGroup(
-                        options = listOf(0, 1, 2),
-                        selectedOption = badgeType,
-                        onOptionSelect = { viewModel.setNotificationBadgeType(it) },
-                        label = { type ->
-                            when (type) {
-                                0 -> stringResource(id = string.none)
-                                1 -> stringResource(id = string.dot)
-                                2 -> stringResource(id = string.number)
-                                else -> ""
-                            }
-                        },
-                        mainContextFont = mainContextFont,
-                        subContextFont = subContextFont,
-                        unselectedIcon = { type ->
-                            Icon(
-                                imageVector = when (type) {
-                                    0 -> Icons.Rounded.NotificationsOff
-                                    1 -> Icons.Rounded.Circle
-                                    else -> Icons.Rounded.Numbers
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(LargestBiggerSpacing),
-                                tint = tileSubtitleColor
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
+            item {
+                SettingsTile(
+                    title = stringResource(id = string.global_icon_pack),
+                    subtitle = if (globalIconPack != null) {
+                        val pack = remember(globalIconPack) {
+                            viewModel.getInstalledIconPacks()
+                                .find { it.activityInfo.packageName == globalIconPack }
+                        }
+                        pack?.loadLabel(context.packageManager)?.toString() ?: globalIconPack!!
+                    } else stringResource(string.system_default),
+                    onClick = { viewModel.setShowGlobalIconPackDialog(true) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_package),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+            item {
+                // Icon size slider. Placed right under the icon pack picker, since both size and
+                // appearance of the drawer icons belong together.
+                SettingsTileContext(
+                    backgroundColor = groupTileBackgroundColor,
+                    contentColor = groupTileContentColor,
+                    subtitleColor = groupTileSubtitleColor,
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(string.app_icon_size),
+                    subtitle = stringResource(string.app_icon_size_description),
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_grid),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    showContext = true,
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    enableRipple = false,
+                    contextContent = {
+                        // Local to this tile: haptics should fire once per slider step, not per pixel.
+                        val haptic = LocalHapticFeedback.current
+                        DockSliderContainer(
+                            modifier = Modifier.padding(
                                 start = LargestPadding,
                                 end = LargestPadding,
                                 bottom = LargestPadding
                             )
-                    )
-                }
-            )
-        }
-        Spacer(Modifier.height(actualOuterGroupSpacing))
-
-        // --- At a Glance Tweaks ---
-        Column {
-            // The clock's font and size are properties of the clock itself, so they live in this
-            // switch's content rather than as tiles of their own. The content is only offered while
-            // the clock is on - there is nothing to style otherwise.
-            SettingsSwitchTileContext(
-                title = stringResource(string.show_clock_at_a_glance),
-                subtitle = stringResource(string.show_clock_at_a_glance_description),
-                checked = showClock,
-                onCheckedChange = { viewModel.setShowClockAtAGlance(it) },
-                onClick = { viewModel.setShowClockAtAGlance(!showClock) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_at_a_glance_clock),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: topShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                showContext = showClock,
-                enableRipple = false,
-                contextContent = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
-                            // No click handler here on purpose: this card only holds controls, and the
-                            // switch above already handles taps that should toggle the clock.
-                            .padding(12.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            // Larger than the gap inside each section (SmallSpacer) so the Font and
-                            // Size groups read as two separate blocks rather than one list.
-                            verticalArrangement = Arrangement.spacedBy(LargerSpacing)
                         ) {
-                            // --- Font ---
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(SmallSpacer)
-                            ) {
-                                Text(
-                                    text = stringResource(string.clock_font),
-                                    color = tileSubtitleColor,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontFamily = mainContextFont
-                                    )
-                                )
-                                XenonSingleChoiceButtonGroup(
-                                    options = ClockFont.entries,
-                                    selectedOption = clockFont,
-                                    onOptionSelect = { viewModel.setClockFont(it) },
-                                    label = { font ->
-                                        when (font) {
-                                            ClockFont.MAIN -> stringResource(string.clock_font_main)
-                                            ClockFont.SECONDARY -> stringResource(string.clock_font_secondary)
-                                        }
-                                    },
-                                    // Only the unselected chip is overridden, to match the notification
-                                    // indicator picker's translucent surfaceContainerHigh. The selected
-                                    // chip is left to the library's own default.
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
-                                    mainContextFont = mainContextFont,
-                                    subContextFont = subContextFont,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-
-                            // --- Size ---
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(SmallSpacer)
@@ -1016,44 +285,52 @@ fun CustomizationItems(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = stringResource(string.clock_size),
+                                        text = stringResource(string.app_icon_size),
                                         color = tileSubtitleColor,
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontFamily = mainContextFont
                                         ),
                                         modifier = Modifier.weight(1f)
                                     )
-                                    // Live readout of the current scale, next to the header so it is
-                                    // visible at a glance without reading the slider thumb.
+                                    // Flag the stock value so the user can tell it apart from a deliberate pick.
+                                    val isDefaultSize =
+                                        appIconSizePercent(appIconSizeScale) == DEFAULT_APP_ICON_PERCENT
                                     Text(
-                                        text = "${clockSizePercent(clockSizeScale)}%",
-                                        color = tileContentColor,
+                                        text = if (isDefaultSize) {
+                                            stringResource(
+                                                string.app_icon_size_value_default,
+                                                appIconSizePercent(appIconSizeScale)
+                                            )
+                                        } else {
+                                            stringResource(
+                                                string.app_icon_size_value,
+                                                appIconSizePercent(appIconSizeScale)
+                                            )
+                                        },
+                                        color = if (isDefaultSize) tileSubtitleColor else tileContentColor,
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontFamily = mainContextFont,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = if (isDefaultSize) FontWeight.Normal else FontWeight.Bold
                                         )
                                     )
                                 }
 
-                                // Haptic feedback per step. The slider reports every intermediate
-                                // position during a drag, so the tick is keyed on the quantized
-                                // percentage: it fires once each time the value crosses into a new
-                                // 10% step, not once per pixel of movement.
-                                val haptic = LocalHapticFeedback.current
-                                var lastTickPercent by remember { mutableIntStateOf(clockSizePercent(clockSizeScale)) }
+                                var lastIconSizeTick by remember {
+                                    mutableIntStateOf(appIconSizePercent(appIconSizeScale))
+                                }
                                 @Suppress("DEPRECATION")
                                 Slider(
-                                    value = clockSizeScale,
+                                    value = appIconSizeScale,
                                     onValueChange = { raw ->
-                                        viewModel.setClockSizeScale(raw)
-                                        val percent = clockSizePercent(raw)
-                                        if (percent != lastTickPercent) {
-                                            lastTickPercent = percent
+                                        viewModel.setAppIconSizeScale(raw)
+                                        val percent = appIconSizePercent(raw)
+                                        if (percent != lastIconSizeTick) {
+                                            lastIconSizeTick = percent
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
                                     },
-                                    valueRange = MIN_CLOCK_SIZE_SCALE..MAX_CLOCK_SIZE_SCALE,
-                                    steps = CLOCK_SIZE_SLIDER_STEPS,
+                                    valueRange = MIN_APP_ICON_SIZE_SCALE..MAX_APP_ICON_SIZE_SCALE,
+                                    steps = APP_ICON_SIZE_SLIDER_STEPS,
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
@@ -1063,14 +340,14 @@ fun CustomizationItems(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "${(MIN_CLOCK_SIZE_SCALE * 100).roundToInt()}%",
+                                        text = "$MIN_APP_ICON_PERCENT%",
                                         color = tileSubtitleColor,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = subContextFont ?: mainContextFont
                                         )
                                     )
                                     Text(
-                                        text = "${(MAX_CLOCK_SIZE_SCALE * 100).roundToInt()}%",
+                                        text = "$MAX_APP_ICON_PERCENT%",
                                         color = tileSubtitleColor,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = subContextFont ?: mainContextFont
@@ -1080,678 +357,1129 @@ fun CustomizationItems(
                             }
                         }
                     }
-                }
-            )
-
-            // Keep the group's rhythm: this spacer separates the clock tile from Temp Unit.
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-
-            SettingsTileContext(
-                title = stringResource(string.temp_unit),
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_temperature),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                showContext = true,
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                enableRipple = false,
-                contextContent = {
-                    XenonSingleChoiceButtonGroup(
-                        options = listOf(0, 1),
-                        selectedOption = tempUnit,
-                        onOptionSelect = { viewModel.setTempUnit(it) },
-                        label = { type ->
-                            when (type) {
-                                0 -> "Celsius (Â°C)"
-                                1 -> "Fahrenheit (Â°F)"
-                                else -> ""
+                )
+            }
+            item {
+                // Icon Shape Selector
+                SettingsTileContext(
+                    backgroundColor = groupTileBackgroundColor,
+                    contentColor = groupTileContentColor,
+                    subtitleColor = groupTileSubtitleColor,
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(id = string.icon_shape),
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_shape),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    enableRipple = false,
+                    contextContent = {
+                        val entries = IconShape.entries
+                        val interactionSources = remember { entries.map { MutableInteractionSource() } }
+                        val pressedStates = remember {
+                            mutableStateListOf<Boolean>().apply {
+                                repeat(entries.size) {
+                                    add(false)
+                                }
                             }
+                        }
+
+                        entries.forEachIndexed { index, _ ->
+                            LaunchedEffect(interactionSources[index]) {
+                                var pressStartTime = 0L
+                                interactionSources[index].interactions.collect { interaction ->
+                                    when (interaction) {
+                                        is PressInteraction.Press -> {
+                                            pressedStates[index] = true
+                                            pressStartTime = System.currentTimeMillis()
+                                        }
+
+                                        is PressInteraction.Release -> {
+                                            val duration = System.currentTimeMillis() - pressStartTime
+                                            if (duration < 200) delay((200 - duration).milliseconds)
+                                            pressedStates[index] = false
+                                        }
+
+                                        is PressInteraction.Cancel -> pressedStates[index] = false
+                                    }
+                                }
+                            }
+                        }
+
+                        val pressedIndex = pressedStates.indexOfFirst { it }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = LargestPadding,
+                                    end = LargestPadding,
+                                    bottom = LargestPadding
+                                )
+                                .clip(RoundedCornerShape(ExtraLargeCornerRadius))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
+                                .padding(vertical = LargeMediumPadding)
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .padding(horizontal = LargeMediumPadding)
+                                    .height(HugerSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LargeMediumSpacer),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                entries.forEachIndexed { index, shape ->
+                                    val isSelected = shape == drawerIconShape
+                                    val isPressed = pressedStates[index]
+                                    val isNeighborPressed =
+                                        pressedIndex != -1 && abs(index - pressedIndex) == 1
+
+                                    val targetWidth = when {
+                                        isPressed -> {
+                                            val neighbors =
+                                                if (index == 0 || index == entries.size - 1) 1 else 2
+                                            HugerSpacing + (if (neighbors == 1) MediumSmallSpacing else LargeMediumSpacer)
+                                        }
+
+                                        isNeighborPressed -> 58.dp
+                                        else -> HugerSpacing
+                                    }
+
+                                    val containerWidth by animateDpAsState(
+                                        targetValue = targetWidth,
+                                        label = "containerWidth",
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
+                                    )
+
+                                    val containerRadius by animateDpAsState(
+                                        targetValue = when {
+                                            isPressed -> MediumSmallerCornerRadius
+                                            isSelected -> LargestCornerRadius
+                                            else -> BiggestCornerRadius
+                                        },
+                                        label = "containerRadius",
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
+                                    )
+
+                                    val containerShape = RoundedCornerShape(containerRadius)
+
+                                    Box(
+                                        modifier = Modifier
+                                            .width(containerWidth)
+                                            .fillMaxHeight()
+                                            .clip(containerShape)
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                                                    alpha = 0.5f
+                                                )
+                                            )
+                                            .border(
+                                                width = SmallerStroke,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                                shape = containerShape
+                                            )
+                                            .clickable(
+                                                interactionSource = interactionSources[index],
+                                                indication = null
+                                            ) { viewModel.setDrawerIconShape(shape) }
+                                            .padding(LargeMediumPadding),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(BiggestSpacing)
+                                                .clip(shape.getShape())
+                                                .background(if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
+
+        SettingsGroup {
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(string.app_labels),
+                    subtitle = if (appLabelsEnabled) stringResource(string.show_app_labels) else stringResource(
+                        id = string.hide_app_labels
+                    ),
+                    checked = appLabelsEnabled,
+                    onCheckedChange = { viewModel.setAppLabelsEnabled(it) },
+                    onClick = { viewModel.setAppLabelsEnabled(!appLabelsEnabled) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_visibility_off),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(id = string.icon_shadows),
+                    subtitle = stringResource(id = string.apply_depth_description),
+                    checked = drawerIconShadow,
+                    onCheckedChange = { viewModel.setDrawerIconShadow(it) },
+                    onClick = { viewModel.setDrawerIconShadow(!drawerIconShadow) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_shadow),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+        }
+
+        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
+
+        // --- Search & Keyboard Tweaks ---
+        SettingsGroup {
+            item {
+                // Sits first in the group so the pager-wide toggle is not buried under the search
+                // options; it applies to the home pages, not to search.
+                SettingsSwitchTile(
+                    title = stringResource(id = string.infinite_scroll),
+                    subtitle = stringResource(id = string.infinite_scroll_description),
+                    checked = infiniteScroll,
+                    onCheckedChange = { viewModel.setInfiniteScroll(it) },
+                    onClick = { viewModel.setInfiniteScroll(!infiniteScroll) },
+                    icon = {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(id = string.advanced_search),
+                    subtitle = stringResource(id = string.advanced_search_description),
+                    checked = advancedSearchEnabled,
+                    onCheckedChange = { viewModel.setAdvancedSearchEnabled(it) },
+                    onClick = { viewModel.setAdvancedSearchEnabled(!advancedSearchEnabled) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_search_advanced),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+            item {
+                SettingsSwitchMenuTile(
+                    title = stringResource(id = string.show_hidden_apps),
+                    subtitle = stringResource(id = string.show_hidden_apps_description),
+                    checked = showHiddenAppsInSearch,
+                    onCheckedChange = { viewModel.setShowHiddenAppsInSearch(it) },
+                    onClick = onShowHiddenApps,
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_hide),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+            item {
+                SettingsSwitchTileContext(
+                    backgroundColor = groupTileBackgroundColor,
+                    contentColor = groupTileContentColor,
+                    subtitleColor = groupTileSubtitleColor,
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(id = string.move_with_keyboard),
+                    subtitle = if (dockSafeDrawIme) stringResource(id = string.dock_move_up_description) else stringResource(
+                        id = string.dock_stay_bottom_description
+                    ),
+                    checked = dockSafeDrawIme,
+                    onCheckedChange = { viewModel.setDockSafeDrawIme(it) },
+                    onClick = { viewModel.setDockSafeDrawIme(!dockSafeDrawIme) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_keyboard_move),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    showContext = dockSafeDrawIme && (layoutType == LayoutType.SMALL || layoutType == LayoutType.COMPACT),
+                    contextContent = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = LargestPadding,
+                                    end = LargestPadding,
+                                    bottom = LargestPadding
+                                )
+                                .clip(RoundedCornerShape(ExtraLargeCornerRadius))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
+                                .padding(LargeMediumPadding),
+                            verticalArrangement = Arrangement.spacedBy(MediumSpacer)
+                        ) {
+                            ContextToggleItem(
+                                title = stringResource(id = string.move_only_in_portrait),
+                                checked = dockSafeDrawImePortraitOnly,
+                                onCheckedChange = { viewModel.setDockSafeDrawImePortraitOnly(it) },
+                                description = stringResource(id = string.move_only_in_portrait_description),
+                                contentColor = tileContentColor,
+                                subtitleColor = tileSubtitleColor
+                            )
+                            ContextToggleItem(
+                                title = stringResource(id = string.hardware_keyboard_only),
+                                checked = dockSafeDrawImeHardwareKeyboardOnly,
+                                onCheckedChange = { viewModel.setDockSafeDrawImeHardwareKeyboardOnly(it) },
+                                description = stringResource(id = string.hardware_keyboard_only_description),
+                                contentColor = tileContentColor,
+                                subtitleColor = tileSubtitleColor
+                            )
+                        }
+                    }
+                )
+            }
+            item {
+                SettingsSwitchTileContext(
+                    backgroundColor = groupTileBackgroundColor,
+                    contentColor = groupTileContentColor,
+                    subtitleColor = groupTileSubtitleColor,
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(id = string.open_keyboard),
+                    subtitle = stringResource(id = string.focus_search_description),
+                    checked = openKeyboard,
+                    onCheckedChange = { viewModel.setOpenKeyboard(it) },
+                    onClick = { viewModel.setOpenKeyboard(!openKeyboard) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_keyboard),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    showContext = openKeyboard && (layoutType == LayoutType.SMALL || layoutType == LayoutType.COMPACT),
+                    contextContent = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = LargestPadding,
+                                    end = LargestPadding,
+                                    bottom = LargestPadding
+                                )
+                                .clip(RoundedCornerShape(ExtraLargeCornerRadius))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
+                                .clickable { viewModel.setOpenKeyboardPortraitOnly(!openKeyboardPortraitOnly) }
+                                .padding(LargeMediumPadding)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        stringResource(id = string.open_only_in_portrait),
+                                        color = tileContentColor,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        stringResource(id = string.open_only_in_portrait_description),
+                                        color = tileSubtitleColor,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                                Spacer(Modifier.width(MediumSpacer))
+                                Checkbox(
+                                    checked = openKeyboardPortraitOnly,
+                                    onCheckedChange = { viewModel.setOpenKeyboardPortraitOnly(it) },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = MaterialTheme.colorScheme.primary,
+                                        uncheckedColor = tileSubtitleColor
+                                    )
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
+
+        // --- Action Button / FAB ---
+        SettingsGroup {
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(string.hide_action_button),
+                    subtitle = stringResource(string.hide_action_button_description),
+                    checked = hideActionButton,
+                    onCheckedChange = { viewModel.setHideActionButton(it) },
+                    onClick = { viewModel.setHideActionButton(!hideActionButton) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_touch_off),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+            if (!hideActionButton) {
+                item {
+                    SettingsTile(
+                        title = stringResource(id = string.fab_single_tap),
+                        subtitle = getFabActionTitle(fabSingleTapAction, fabSingleTapValue, apps),
+                        onClick = { viewModel.setShowFabConfig(FabConfigMode.SINGLE) },
+                        icon = {
+                            Icon(
+                                painterResource(R.drawable.ic_touch_app),
+                                null,
+                                tint = tileSubtitleColor
+                            )
                         },
                         mainContextFont = mainContextFont,
-                        subContextFont = subContextFont,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = LargestPadding,
-                                end = LargestPadding,
-                                bottom = LargestPadding
-                            )
+                        subContextFont = subContextFont
                     )
                 }
-            )
-
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-
-            SettingsSwitchTile(
-                title = stringResource(string.hide_at_a_glance),
-                subtitle = stringResource(string.hide_at_a_glance_description),
-                checked = hideAtAGlance,
-                onCheckedChange = { viewModel.setHideAtAGlance(it) },
-                onClick = { viewModel.setHideAtAGlance(!hideAtAGlance) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_at_a_glance_show),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: bottomShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-        }
-
-        Spacer(Modifier.height(actualOuterGroupSpacing))
-
-        // --- Notification Tweaks ---
-        Column {
-            SettingsTileContext(
-                title = stringResource(string.notification_indicator),
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_notification),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                showContext = true,
-                shape = tileShapeOverride ?: topShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                enableRipple = false,
-                contextContent = {
-                    val entries = listOf(0, 1, 2)
-                    val interactionSources = remember { entries.map { MutableInteractionSource() } }
-                    val pressedStates = remember {
-                        mutableStateListOf<Boolean>().apply {
-                            repeat(entries.size) {
-                                add(false)
-                            }
-                        }
-                    }
-
-                    entries.forEachIndexed { index, _ ->
-                        LaunchedEffect(interactionSources[index]) {
-                            var pressStartTime = 0L
-                            interactionSources[index].interactions.collect { interaction ->
-                                when (interaction) {
-                                    is PressInteraction.Press -> {
-                                        pressedStates[index] = true
-                                        pressStartTime = System.currentTimeMillis()
-                                    }
-
-                                    is PressInteraction.Release -> {
-                                        val duration = System.currentTimeMillis() - pressStartTime
-                                        if (duration < 200) delay((200 - duration).milliseconds)
-                                        pressedStates[index] = false
-                                    }
-
-                                    is PressInteraction.Cancel -> pressedStates[index] = false
-                                }
-                            }
-                        }
-                    }
-
-                    val pressedIndex = pressedStates.indexOfFirst { it }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = LargestPadding,
-                                end = LargestPadding,
-                                bottom = LargestPadding
+                item {
+                    SettingsTile(
+                        title = stringResource(id = string.fab_double_tap),
+                        subtitle = getFabActionTitle(fabDoubleTapAction, fabDoubleTapValue, apps),
+                        onClick = { viewModel.setShowFabConfig(FabConfigMode.DOUBLE) },
+                        icon = {
+                            Icon(
+                                painterResource(R.drawable.ic_touch_double),
+                                null,
+                                tint = tileSubtitleColor
                             )
-                            .clip(RoundedCornerShape(ExtraLargeCornerRadius))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
-                            .padding(vertical = LargeMediumPadding)
-                            .horizontalScroll(rememberScrollState())
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(horizontal = LargeMediumPadding)
-                                .height(HugerSpacing),
-                            horizontalArrangement = Arrangement.spacedBy(LargeMediumSpacer),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            entries.forEachIndexed { index, type ->
-                                val isSelected = type == notificationIndicatorType
-                                val isPressed = pressedStates[index]
-                                val isNeighborPressed =
-                                    pressedIndex != -1 && abs(index - pressedIndex) == 1
-
-                                val targetWidth = when {
-                                    isPressed -> {
-                                        val neighbors =
-                                            if (index == 0 || index == entries.size - 1) 1 else 2
-                                        HugerSpacing + (if (neighbors == 1) MediumSmallSpacing else LargeMediumSpacer)
-                                    }
-
-                                    isNeighborPressed -> 58.dp
-                                    else -> HugerSpacing
-                                }
-
-                                val containerWidth by animateDpAsState(
-                                    targetValue = targetWidth,
-                                    label = "containerWidth",
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMedium
-                                    )
-                                )
-
-                                val containerRadius by animateDpAsState(
-                                    targetValue = when {
-                                        isPressed -> MediumSmallerCornerRadius
-                                        isSelected -> LargestCornerRadius
-                                        else -> BiggestCornerRadius
-                                    },
-                                    label = "containerRadius",
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMedium
-                                    )
-                                )
-
-                                val containerShape = RoundedCornerShape(containerRadius)
-
-                                Box(
-                                    modifier = Modifier
-                                        .width(containerWidth)
-                                        .fillMaxHeight()
-                                        .clip(containerShape)
-                                        .background(
-                                            if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest.copy(
-                                                alpha = 0.5f
-                                            )
-                                        )
-                                        .border(
-                                            width = SmallerStroke,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            shape = containerShape
-                                        )
-                                        .clickable(
-                                            interactionSource = interactionSources[index],
-                                            indication = null
-                                        ) { viewModel.setNotificationIndicatorType(type) }
-                                        .padding(LargeMediumPadding),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    val iconVector = when (type) {
-                                        0 -> Icons.Rounded.Block
-                                        1 -> Icons.Rounded.Check
-                                        else -> Icons.Rounded.EmojiEvents
-                                    }
-                                    Icon(
-                                        imageVector = iconVector,
-                                        contentDescription = when (type) {
-                                            0 -> stringResource(string.notification_indicator_none)
-                                            1 -> stringResource(string.notification_indicator_checkmark)
-                                            else -> stringResource(string.notification_indicator_trophy)
-                                        },
-                                        modifier = Modifier.size(BiggestSpacing),
-                                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
+                        },
+                        mainContextFont = mainContextFont,
+                        subContextFont = subContextFont
+                    )
                 }
-            )
-
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-
-            SettingsTile(
-                title = stringResource(string.notification_message),
-                subtitle = when (notificationMessageType) {
-                    0 -> stringResource(string.notification_message_none)
-                    1 -> "\"${stringResource(string.notification_message_no_notification)}\""
-                    else -> "\"${stringResource(string.notification_message_up_to_date)}\""
-                },
-                onClick = { viewModel.setShowNotificationMessageDialog(true) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_message),
-                        null,
-                        tint = tileSubtitleColor
+                item {
+                    SettingsTile(
+                        title = stringResource(id = string.fab_long_press),
+                        subtitle = getFabActionTitle(fabLongPressAction, fabLongPressValue, apps),
+                        onClick = { viewModel.setShowFabConfig(FabConfigMode.LONG) },
+                        icon = {
+                            Icon(
+                                painterResource(R.drawable.ic_touch_long),
+                                null,
+                                tint = tileSubtitleColor
+                            )
+                        },
+                        mainContextFont = mainContextFont,
+                        subContextFont = subContextFont
                     )
-                },
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-
-            SettingsSwitchTile(
-                title = stringResource(string.show_mute_notifications),
-                subtitle = stringResource(string.show_mute_notifications_description),
-                checked = showMuteNotifications,
-                onCheckedChange = { viewModel.setShowMuteNotifications(it) },
-                onClick = { viewModel.setShowMuteNotifications(!showMuteNotifications) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_notification_silenced),
-                        null,
-                        tint = tileSubtitleColor
+                }
+                item {
+                    SettingsTile(
+                        title = stringResource(id = string.fab_swipe_up),
+                        subtitle = getFabActionTitle(fabSwipeUpAction, fabSwipeUpValue, apps),
+                        onClick = { viewModel.setShowFabConfig(FabConfigMode.SWIPE_UP) },
+                        icon = {
+                            Icon(
+                                painterResource(R.drawable.ic_touch_swipe_up),
+                                null,
+                                tint = tileSubtitleColor
+                            )
+                        },
+                        mainContextFont = mainContextFont,
+                        subContextFont = subContextFont
                     )
-                },
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-
-            SettingsSwitchTile(
-                title = stringResource(string.show_permanent_notifications),
-                subtitle = stringResource(string.show_permanent_notifications_description),
-                checked = showPermanentNotifications,
-                onCheckedChange = { viewModel.setShowPermanentNotifications(it) },
-                onClick = { viewModel.setShowPermanentNotifications(!showPermanentNotifications) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_notification_pin),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-
-            SettingsSwitchTile(
-                title = stringResource(string.experimental_disable_grouping),
-                subtitle = stringResource(string.experimental_disable_grouping_description),
-                checked = disableGrouping,
-                onCheckedChange = { viewModel.setDisableGrouping(it) },
-                onClick = { viewModel.setDisableGrouping(!disableGrouping) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_block),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: middleShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-
-            SettingsSwitchTile(
-                title = stringResource(string.notification_delete_single_press),
-                subtitle = stringResource(string.notification_delete_single_press_description),
-                checked = notificationDeleteSinglePress,
-                onCheckedChange = { viewModel.setNotificationDeleteSinglePress(it) },
-                onClick = { viewModel.setNotificationDeleteSinglePress(!notificationDeleteSinglePress) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_delete),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: bottomShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-        }
-
-        Spacer(Modifier.height(actualOuterGroupSpacing))
-
-        // --- Font Tweaks ---
-        Column {
-            SettingsTile(
-                title = stringResource(string.font_settings),
-                subtitle = stringResource(string.font_settings_description),
-                onClick = { viewModel.setShowFontConfigDialog(true) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_font),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: standaloneShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-        }
-
-        Spacer(Modifier.height(actualOuterGroupSpacing))
-
-        // --- App Menu Tweaks ---
-        Column {
-            SettingsTile(
-                title = stringResource(string.app_menu_order),
-                subtitle = stringResource(string.app_menu_order_description),
-                onClick = { viewModel.setShowAppMenuOrderDialog(true) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_reorder),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: standaloneShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-        }
-
-        Spacer(Modifier.height(actualOuterGroupSpacing))
-
-        // --- Dock Tweaks ---
-        Column {
-            var dockIndex = 0
-            val totalDockItems = 5
-
-            fun getDockShape(index: Int): Shape {
-                return tileShapeOverride ?: when {
-                    totalDockItems == 1 -> standaloneShape
-                    index == 0 -> topShape
-                    index == totalDockItems - 1 -> bottomShape
-                    else -> middleShape
                 }
             }
 
-            SettingsSwitchTileContext(
-                title = stringResource(string.hide_dock_scrolling),
-                subtitle = stringResource(string.hide_dock_scrolling_description),
-                checked = hideDockScrolling,
-                onCheckedChange = { viewModel.setHideDockScrolling(it) },
-                onClick = { viewModel.setHideDockScrolling(!hideDockScrolling) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_scroll),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = getDockShape(dockIndex++),
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                showContext = hideDockScrolling && (layoutType == LayoutType.SMALL || layoutType == LayoutType.COMPACT),
-                contextContent = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
-                            .clickable { viewModel.setHideDockScrollingOnlySmall(!hideDockScrollingOnlySmall) }
-                            .padding(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
+            // --- Notification Badges Tweaks ---
+            item {
+                SettingsTileContext(
+                    backgroundColor = groupTileBackgroundColor,
+                    contentColor = groupTileContentColor,
+                    subtitleColor = groupTileSubtitleColor,
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(id = string.notification_badges),
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_badge),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    enableRipple = false,
+                    contextContent = {
+                        XenonSingleChoiceButtonGroup(
+                            options = listOf(0, 1, 2),
+                            selectedOption = badgeType,
+                            onOptionSelect = { viewModel.setNotificationBadgeType(it) },
+                            label = { type ->
+                                when (type) {
+                                    0 -> stringResource(id = string.none)
+                                    1 -> stringResource(id = string.dot)
+                                    2 -> stringResource(id = string.number)
+                                    else -> ""
+                                }
+                            },
+                            mainContextFont = mainContextFont,
+                            subContextFont = subContextFont,
+                            unselectedIcon = { type ->
+                                Icon(
+                                    imageVector = when (type) {
+                                        0 -> Icons.Rounded.NotificationsOff
+                                        1 -> Icons.Rounded.Circle
+                                        else -> Icons.Rounded.Numbers
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(LargestBiggerSpacing),
+                                    tint = tileSubtitleColor
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = LargestPadding,
+                                    end = LargestPadding,
+                                    bottom = LargestPadding
+                                )
+                        )
+                    }
+                )
+            }
+
+            // --- At a Glance Tweaks ---
+            item {
+                // The clock's font and size are properties of the clock itself, so they live in this
+                // switch's content rather than as tiles of their own. The content is only offered while
+                // the clock is on - there is nothing to style otherwise.
+                SettingsSwitchTileContext(
+                    backgroundColor = groupTileBackgroundColor,
+                    contentColor = groupTileContentColor,
+                    subtitleColor = groupTileSubtitleColor,
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(string.show_clock_at_a_glance),
+                    subtitle = stringResource(string.show_clock_at_a_glance_description),
+                    checked = showClock,
+                    onCheckedChange = { viewModel.setShowClockAtAGlance(it) },
+                    onClick = { viewModel.setShowClockAtAGlance(!showClock) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_at_a_glance_clock),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    showContext = showClock,
+                    enableRipple = false,
+                    contextContent = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
+                                // No click handler here on purpose: this card only holds controls, and the
+                                // switch above already handles taps that should toggle the clock.
+                                .padding(12.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(string.hide_dock_scrolling_only_small),
-                                    color = tileContentColor,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    stringResource(string.hide_dock_scrolling_only_small_description),
-                                    color = tileSubtitleColor,
-                                    fontSize = 14.sp
-                                )
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                // Larger than the gap inside each section (SmallSpacer) so the Font and
+                                // Size groups read as two separate blocks rather than one list.
+                                verticalArrangement = Arrangement.spacedBy(LargerSpacing)
+                            ) {
+                                // --- Font ---
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(SmallSpacer)
+                                ) {
+                                    Text(
+                                        text = stringResource(string.clock_font),
+                                        color = tileSubtitleColor,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = mainContextFont
+                                        )
+                                    )
+                                    XenonSingleChoiceButtonGroup(
+                                        options = ClockFont.entries,
+                                        selectedOption = clockFont,
+                                        onOptionSelect = { viewModel.setClockFont(it) },
+                                        label = { font ->
+                                            when (font) {
+                                                ClockFont.MAIN -> stringResource(string.clock_font_main)
+                                                ClockFont.SECONDARY -> stringResource(string.clock_font_secondary)
+                                            }
+                                        },
+                                        // Only the unselected chip is overridden, to match the notification
+                                        // indicator picker's translucent surfaceContainerHigh. The selected
+                                        // chip is left to the library's own default.
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
+                                        mainContextFont = mainContextFont,
+                                        subContextFont = subContextFont,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+
+                                // --- Size ---
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(SmallSpacer)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = stringResource(string.clock_size),
+                                            color = tileSubtitleColor,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = mainContextFont
+                                            ),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        // Live readout of the current scale, next to the header so it is
+                                        // visible at a glance without reading the slider thumb.
+                                        Text(
+                                            text = "${clockSizePercent(clockSizeScale)}%",
+                                            color = tileContentColor,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = mainContextFont,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        )
+                                    }
+
+                                    // Haptic feedback per step. The slider reports every intermediate
+                                    // position during a drag, so the tick is keyed on the quantized
+                                    // percentage: it fires once each time the value crosses into a new
+                                    // 10% step, not once per pixel of movement.
+                                    val haptic = LocalHapticFeedback.current
+                                    var lastTickPercent by remember { mutableIntStateOf(clockSizePercent(clockSizeScale)) }
+                                    @Suppress("DEPRECATION")
+                                    Slider(
+                                        value = clockSizeScale,
+                                        onValueChange = { raw ->
+                                            viewModel.setClockSizeScale(raw)
+                                            val percent = clockSizePercent(raw)
+                                            if (percent != lastTickPercent) {
+                                                lastTickPercent = percent
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        },
+                                        valueRange = MIN_CLOCK_SIZE_SCALE..MAX_CLOCK_SIZE_SCALE,
+                                        steps = CLOCK_SIZE_SLIDER_STEPS,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    // The slider's own endpoints, so the available range is obvious.
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "${(MIN_CLOCK_SIZE_SCALE * 100).roundToInt()}%",
+                                            color = tileSubtitleColor,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = subContextFont ?: mainContextFont
+                                            )
+                                        )
+                                        Text(
+                                            text = "${(MAX_CLOCK_SIZE_SCALE * 100).roundToInt()}%",
+                                            color = tileSubtitleColor,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = subContextFont ?: mainContextFont
+                                            )
+                                        )
+                                    }
+                                }
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Checkbox(
-                                checked = hideDockScrollingOnlySmall,
-                                onCheckedChange = { viewModel.setHideDockScrollingOnlySmall(it) },
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = MaterialTheme.colorScheme.primary,
-                                    uncheckedColor = tileSubtitleColor
-                                )
-                            )
                         }
                     }
-                }
-            )
-
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-
-            SettingsSwitchTileContext(
-                title = stringResource(string.hide_dock_widgets),
-                subtitle = stringResource(string.hide_dock_widgets_description),
-                checked = hideDockWidgets,
-                onCheckedChange = { viewModel.setHideDockWidgets(it) },
-                onClick = { viewModel.setHideDockWidgets(!hideDockWidgets) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_widgets),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = getDockShape(dockIndex++),
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                showContext = hideDockWidgets,
-                contextContent = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
-                            .clickable { viewModel.setHideDockWidgetsLandscapeOnly(!hideDockWidgetsLandscapeOnly) }
-                            .padding(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(string.hide_dock_only_landscape),
-                                    color = tileContentColor,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium
+                )
+            }
+            item {
+                SettingsTileContext(
+                    backgroundColor = groupTileBackgroundColor,
+                    contentColor = groupTileContentColor,
+                    subtitleColor = groupTileSubtitleColor,
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(string.temp_unit),
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_temperature),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    showContext = true,
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    enableRipple = false,
+                    contextContent = {
+                        XenonSingleChoiceButtonGroup(
+                            options = listOf(0, 1),
+                            selectedOption = tempUnit,
+                            onOptionSelect = { viewModel.setTempUnit(it) },
+                            label = { type ->
+                                when (type) {
+                                    0 -> "Celsius (Â°C)"
+                                    1 -> "Fahrenheit (Â°F)"
+                                    else -> ""
+                                }
+                            },
+                            mainContextFont = mainContextFont,
+                            subContextFont = subContextFont,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = LargestPadding,
+                                    end = LargestPadding,
+                                    bottom = LargestPadding
                                 )
-                                Text(
-                                    stringResource(string.hide_dock_only_landscape_description),
-                                    color = tileSubtitleColor,
-                                    fontSize = 14.sp
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Checkbox(
-                                checked = hideDockWidgetsLandscapeOnly,
-                                onCheckedChange = { viewModel.setHideDockWidgetsLandscapeOnly(it) },
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = MaterialTheme.colorScheme.primary,
-                                    uncheckedColor = tileSubtitleColor
-                                )
-                            )
-                        }
+                        )
                     }
-                }
-            )
-
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-
-            SettingsSwitchTileContext(
-                title = stringResource(string.hide_dock_media),
-                subtitle = stringResource(string.hide_dock_media_description),
-                checked = hideDockMedia,
-                onCheckedChange = { viewModel.setHideDockMedia(it) },
-                onClick = { viewModel.setHideDockMedia(!hideDockMedia) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_media),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = getDockShape(dockIndex++),
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                showContext = hideDockMedia,
-                contextContent = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
-                            .clickable { viewModel.setHideDockMediaLandscapeOnly(!hideDockMediaLandscapeOnly) }
-                            .padding(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(string.hide_dock_only_landscape),
-                                    color = tileContentColor,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    stringResource(string.hide_dock_only_landscape_description),
-                                    color = tileSubtitleColor,
-                                    fontSize = 14.sp
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Checkbox(
-                                checked = hideDockMediaLandscapeOnly,
-                                onCheckedChange = { viewModel.setHideDockMediaLandscapeOnly(it) },
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = MaterialTheme.colorScheme.primary,
-                                    uncheckedColor = tileSubtitleColor
-                                )
-                            )
-                        }
-                    }
-                }
-            )
-
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-
-            SettingsSwitchTile(
-                title = stringResource(string.hide_dock_app_drawer),
-                subtitle = stringResource(string.hide_dock_app_drawer_description),
-                checked = hideDockInAppDrawer,
-                onCheckedChange = { viewModel.setHideDockInAppDrawer(it) },
-                onClick = { viewModel.setHideDockInAppDrawer(!hideDockInAppDrawer) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_dock_hide),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = getDockShape(dockIndex++),
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-
-            Spacer(Modifier.height(actualInnerGroupSpacing))
-
-            DockSizeTile(
-                dockSizeScale = dockSizeScale,
-                onDockSizeScaleChange = { viewModel.setDockSizeScale(it) },
-                dockMaxWidth = dockMaxWidth,
-                onDockMaxWidthChange = { viewModel.setDockMaxWidth(it) },
-                shape = getDockShape(dockIndex++),
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont,
-                useGroupStyling = useGroupStyling
-            )
+                )
+            }
         }
 
-        Spacer(Modifier.height(actualOuterGroupSpacing))
+        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
 
-        // --- Music Visualizer Tweaks ---
-        Column {
-            SettingsTile(
-                title = "Music Visualizer",
-                subtitle = "Customize the appearance and behavior of the music visualizer",
-                onClick = { viewModel.setShowVisualizerConfigDialog(true) },
-                icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_media_visualizer),
-                        null,
-                        tint = tileSubtitleColor
-                    )
-                },
-                shape = tileShapeOverride ?: standaloneShape,
-                backgroundColor = tileBackgroundColor,
-                contentColor = tileContentColor,
-                subtitleColor = tileSubtitleColor,
-                mainContextFont = mainContextFont,
-                subContextFont = subContextFont
-            )
-        }
-
-        if (experimentalOptionsEnabled) {
-            Spacer(Modifier.height(actualOuterGroupSpacing))
-            Column {
+        SettingsGroup {
+            item {
                 SettingsSwitchTile(
-                    title = stringResource(string.widget_adjustments_experimental_title),
-                    subtitle = stringResource(string.experimental_widget_adjustments_description),
-                    checked = experimentalWidgetAdjustmentsEnabled,
-                    onCheckedChange = { viewModel.setExperimentalWidgetAdjustmentsEnabled(it) },
-                    onClick = { viewModel.setExperimentalWidgetAdjustmentsEnabled(!experimentalWidgetAdjustmentsEnabled) },
+                    title = stringResource(string.hide_at_a_glance),
+                    subtitle = stringResource(string.hide_at_a_glance_description),
+                    checked = hideAtAGlance,
+                    onCheckedChange = { viewModel.setHideAtAGlance(it) },
+                    onClick = { viewModel.setHideAtAGlance(!hideAtAGlance) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_at_a_glance_show),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+
+            // --- Notification Tweaks ---
+            item {
+                SettingsTileContext(
+                    backgroundColor = groupTileBackgroundColor,
+                    contentColor = groupTileContentColor,
+                    subtitleColor = groupTileSubtitleColor,
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(string.notification_indicator),
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_notification),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    showContext = true,
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    enableRipple = false,
+                    contextContent = {
+                        val entries = listOf(0, 1, 2)
+                        val interactionSources = remember { entries.map { MutableInteractionSource() } }
+                        val pressedStates = remember {
+                            mutableStateListOf<Boolean>().apply {
+                                repeat(entries.size) {
+                                    add(false)
+                                }
+                            }
+                        }
+
+                        entries.forEachIndexed { index, _ ->
+                            LaunchedEffect(interactionSources[index]) {
+                                var pressStartTime = 0L
+                                interactionSources[index].interactions.collect { interaction ->
+                                    when (interaction) {
+                                        is PressInteraction.Press -> {
+                                            pressedStates[index] = true
+                                            pressStartTime = System.currentTimeMillis()
+                                        }
+
+                                        is PressInteraction.Release -> {
+                                            val duration = System.currentTimeMillis() - pressStartTime
+                                            if (duration < 200) delay((200 - duration).milliseconds)
+                                            pressedStates[index] = false
+                                        }
+
+                                        is PressInteraction.Cancel -> pressedStates[index] = false
+                                    }
+                                }
+                            }
+                        }
+
+                        val pressedIndex = pressedStates.indexOfFirst { it }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = LargestPadding,
+                                    end = LargestPadding,
+                                    bottom = LargestPadding
+                                )
+                                .clip(RoundedCornerShape(ExtraLargeCornerRadius))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
+                                .padding(vertical = LargeMediumPadding)
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .padding(horizontal = LargeMediumPadding)
+                                    .height(HugerSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LargeMediumSpacer),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                entries.forEachIndexed { index, type ->
+                                    val isSelected = type == notificationIndicatorType
+                                    val isPressed = pressedStates[index]
+                                    val isNeighborPressed =
+                                        pressedIndex != -1 && abs(index - pressedIndex) == 1
+
+                                    val targetWidth = when {
+                                        isPressed -> {
+                                            val neighbors =
+                                                if (index == 0 || index == entries.size - 1) 1 else 2
+                                            HugerSpacing + (if (neighbors == 1) MediumSmallSpacing else LargeMediumSpacer)
+                                        }
+
+                                        isNeighborPressed -> 58.dp
+                                        else -> HugerSpacing
+                                    }
+
+                                    val containerWidth by animateDpAsState(
+                                        targetValue = targetWidth,
+                                        label = "containerWidth",
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
+                                    )
+
+                                    val containerRadius by animateDpAsState(
+                                        targetValue = when {
+                                            isPressed -> MediumSmallerCornerRadius
+                                            isSelected -> LargestCornerRadius
+                                            else -> BiggestCornerRadius
+                                        },
+                                        label = "containerRadius",
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
+                                    )
+
+                                    val containerShape = RoundedCornerShape(containerRadius)
+
+                                    Box(
+                                        modifier = Modifier
+                                            .width(containerWidth)
+                                            .fillMaxHeight()
+                                            .clip(containerShape)
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                                                    alpha = 0.5f
+                                                )
+                                            )
+                                            .border(
+                                                width = SmallerStroke,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                                shape = containerShape
+                                            )
+                                            .clickable(
+                                                interactionSource = interactionSources[index],
+                                                indication = null
+                                            ) { viewModel.setNotificationIndicatorType(type) }
+                                            .padding(LargeMediumPadding),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        val iconVector = when (type) {
+                                            0 -> Icons.Rounded.Block
+                                            1 -> Icons.Rounded.Check
+                                            else -> Icons.Rounded.EmojiEvents
+                                        }
+                                        Icon(
+                                            imageVector = iconVector,
+                                            contentDescription = when (type) {
+                                                0 -> stringResource(string.notification_indicator_none)
+                                                1 -> stringResource(string.notification_indicator_checkmark)
+                                                else -> stringResource(string.notification_indicator_trophy)
+                                            },
+                                            modifier = Modifier.size(BiggestSpacing),
+                                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
+
+        SettingsGroup {
+            item {
+                SettingsTile(
+                    title = stringResource(string.notification_message),
+                    subtitle = when (notificationMessageType) {
+                        0 -> stringResource(string.notification_message_none)
+                        1 -> "\"${stringResource(string.notification_message_no_notification)}\""
+                        else -> "\"${stringResource(string.notification_message_up_to_date)}\""
+                    },
+                    onClick = { viewModel.setShowNotificationMessageDialog(true) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_message),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(string.show_mute_notifications),
+                    subtitle = stringResource(string.show_mute_notifications_description),
+                    checked = showMuteNotifications,
+                    onCheckedChange = { viewModel.setShowMuteNotifications(it) },
+                    onClick = { viewModel.setShowMuteNotifications(!showMuteNotifications) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_notification_silenced),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(string.show_permanent_notifications),
+                    subtitle = stringResource(string.show_permanent_notifications_description),
+                    checked = showPermanentNotifications,
+                    onCheckedChange = { viewModel.setShowPermanentNotifications(it) },
+                    onClick = { viewModel.setShowPermanentNotifications(!showPermanentNotifications) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_notification_pin),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(string.experimental_disable_grouping),
+                    subtitle = stringResource(string.experimental_disable_grouping_description),
+                    checked = disableGrouping,
+                    onCheckedChange = { viewModel.setDisableGrouping(it) },
+                    onClick = { viewModel.setDisableGrouping(!disableGrouping) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_block),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(string.notification_delete_single_press),
+                    subtitle = stringResource(string.notification_delete_single_press_description),
+                    checked = notificationDeleteSinglePress,
+                    onCheckedChange = { viewModel.setNotificationDeleteSinglePress(it) },
+                    onClick = { viewModel.setNotificationDeleteSinglePress(!notificationDeleteSinglePress) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_delete),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+        }
+
+        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
+
+        // --- Font Tweaks ---
+        SettingsGroup {
+            item {
+                SettingsTile(
+                    title = stringResource(string.font_settings),
+                    subtitle = stringResource(string.font_settings_description),
+                    onClick = { viewModel.setShowFontConfigDialog(true) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_font),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+        }
+
+        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
+
+        // --- App Menu Tweaks ---
+        SettingsGroup {
+            item {
+                SettingsTile(
+                    title = stringResource(string.app_menu_order),
+                    subtitle = stringResource(string.app_menu_order_description),
+                    onClick = { viewModel.setShowAppMenuOrderDialog(true) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_reorder),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+
+            // --- Dock Tweaks ---
+            item {
+                SettingsSwitchTileContext(
+                    backgroundColor = groupTileBackgroundColor,
+                    contentColor = groupTileContentColor,
+                    subtitleColor = groupTileSubtitleColor,
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(string.hide_dock_scrolling),
+                    subtitle = stringResource(string.hide_dock_scrolling_description),
+                    checked = hideDockScrolling,
+                    onCheckedChange = { viewModel.setHideDockScrolling(it) },
+                    onClick = { viewModel.setHideDockScrolling(!hideDockScrolling) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_scroll),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    showContext = hideDockScrolling && (layoutType == LayoutType.SMALL || layoutType == LayoutType.COMPACT),
+                    contextContent = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
+                                .clickable { viewModel.setHideDockScrollingOnlySmall(!hideDockScrollingOnlySmall) }
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        stringResource(string.hide_dock_scrolling_only_small),
+                                        color = tileContentColor,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        stringResource(string.hide_dock_scrolling_only_small_description),
+                                        color = tileSubtitleColor,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Checkbox(
+                                    checked = hideDockScrollingOnlySmall,
+                                    onCheckedChange = { viewModel.setHideDockScrollingOnlySmall(it) },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = MaterialTheme.colorScheme.primary,
+                                        uncheckedColor = tileSubtitleColor
+                                    )
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+            item {
+                SettingsSwitchTileContext(
+                    backgroundColor = groupTileBackgroundColor,
+                    contentColor = groupTileContentColor,
+                    subtitleColor = groupTileSubtitleColor,
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(string.hide_dock_widgets),
+                    subtitle = stringResource(string.hide_dock_widgets_description),
+                    checked = hideDockWidgets,
+                    onCheckedChange = { viewModel.setHideDockWidgets(it) },
+                    onClick = { viewModel.setHideDockWidgets(!hideDockWidgets) },
                     icon = {
                         Icon(
                             painterResource(R.drawable.ic_widgets),
@@ -1759,13 +1487,190 @@ fun CustomizationItems(
                             tint = tileSubtitleColor
                         )
                     },
-                    shape = tileShapeOverride ?: standaloneShape,
-                    backgroundColor = tileBackgroundColor,
-                    contentColor = tileContentColor,
-                    subtitleColor = tileSubtitleColor,
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    showContext = hideDockWidgets,
+                    contextContent = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
+                                .clickable { viewModel.setHideDockWidgetsLandscapeOnly(!hideDockWidgetsLandscapeOnly) }
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        stringResource(string.hide_dock_only_landscape),
+                                        color = tileContentColor,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        stringResource(string.hide_dock_only_landscape_description),
+                                        color = tileSubtitleColor,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Checkbox(
+                                    checked = hideDockWidgetsLandscapeOnly,
+                                    onCheckedChange = { viewModel.setHideDockWidgetsLandscapeOnly(it) },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = MaterialTheme.colorScheme.primary,
+                                        uncheckedColor = tileSubtitleColor
+                                    )
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+            item {
+                SettingsSwitchTileContext(
+                    backgroundColor = groupTileBackgroundColor,
+                    contentColor = groupTileContentColor,
+                    subtitleColor = groupTileSubtitleColor,
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(string.hide_dock_media),
+                    subtitle = stringResource(string.hide_dock_media_description),
+                    checked = hideDockMedia,
+                    onCheckedChange = { viewModel.setHideDockMedia(it) },
+                    onClick = { viewModel.setHideDockMedia(!hideDockMedia) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_media),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    showContext = hideDockMedia,
+                    contextContent = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalIsDarkTheme.current) 0.5f else 1f))
+                                .clickable { viewModel.setHideDockMediaLandscapeOnly(!hideDockMediaLandscapeOnly) }
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        stringResource(string.hide_dock_only_landscape),
+                                        color = tileContentColor,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        stringResource(string.hide_dock_only_landscape_description),
+                                        color = tileSubtitleColor,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Checkbox(
+                                    checked = hideDockMediaLandscapeOnly,
+                                    onCheckedChange = { viewModel.setHideDockMediaLandscapeOnly(it) },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = MaterialTheme.colorScheme.primary,
+                                        uncheckedColor = tileSubtitleColor
+                                    )
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
+
+        SettingsGroup {
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(string.hide_dock_app_drawer),
+                    subtitle = stringResource(string.hide_dock_app_drawer_description),
+                    checked = hideDockInAppDrawer,
+                    onCheckedChange = { viewModel.setHideDockInAppDrawer(it) },
+                    onClick = { viewModel.setHideDockInAppDrawer(!hideDockInAppDrawer) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_dock_hide),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
                     mainContextFont = mainContextFont,
                     subContextFont = subContextFont
                 )
+            }
+            item {
+                DockSizeTile(
+                    dockSizeScale = dockSizeScale,
+                    onDockSizeScaleChange = { viewModel.setDockSizeScale(it) },
+                    dockMaxWidth = dockMaxWidth,
+                    onDockMaxWidthChange = { viewModel.setDockMaxWidth(it) },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    useGroupStyling = useGroupStyling
+                )
+            }
+        }
+
+        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
+
+        // --- Music Visualizer Tweaks ---
+        SettingsGroup {
+            item {
+                SettingsTile(
+                    title = "Music Visualizer",
+                    subtitle = "Customize the appearance and behavior of the music visualizer",
+                    onClick = { viewModel.setShowVisualizerConfigDialog(true) },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_media_visualizer),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+        }
+
+        if (experimentalOptionsEnabled) {
+            Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
+
+            SettingsGroup {
+                item {
+                    SettingsSwitchTile(
+                        title = stringResource(string.widget_adjustments_experimental_title),
+                        subtitle = stringResource(string.experimental_widget_adjustments_description),
+                        checked = experimentalWidgetAdjustmentsEnabled,
+                        onCheckedChange = { viewModel.setExperimentalWidgetAdjustmentsEnabled(it) },
+                        onClick = { viewModel.setExperimentalWidgetAdjustmentsEnabled(!experimentalWidgetAdjustmentsEnabled) },
+                        icon = {
+                            Icon(
+                                painterResource(R.drawable.ic_widgets),
+                                null,
+                                tint = tileSubtitleColor
+                            )
+                        },
+                        mainContextFont = mainContextFont,
+                        subContextFont = subContextFont
+                    )
+                }
             }
         }
     }
@@ -1806,10 +1711,6 @@ private fun DockSizeTile(
     onDockSizeScaleChange: (Float) -> Unit,
     dockMaxWidth: Int,
     onDockMaxWidthChange: (Int) -> Unit,
-    shape: Shape,
-    backgroundColor: Color,
-    contentColor: Color,
-    subtitleColor: Color,
     mainContextFont: FontFamily,
     subContextFont: FontFamily?,
     useGroupStyling: Boolean,
@@ -1817,7 +1718,16 @@ private fun DockSizeTile(
     val haptic = LocalHapticFeedback.current
     val valueFont = subContextFont ?: mainContextFont
 
+    val settingsDefaults = LocalSettingsDefaults.current.resolved()
+    val contentColor = settingsDefaults.tileContentColor
+    val subtitleColor = settingsDefaults.tileSubtitleColor
+    val groupTileBackgroundColor = settingsDefaults.tileBackgroundColor
+
     SettingsTileContext(
+        backgroundColor = groupTileBackgroundColor,
+        contentColor = contentColor,
+        subtitleColor = subtitleColor,
+        shape = tileShape(LocalTilePosition.current),
         title = stringResource(string.dock_size),
         subtitle = stringResource(string.dock_size_description),
         icon = {
@@ -1828,10 +1738,6 @@ private fun DockSizeTile(
             )
         },
         showContext = useGroupStyling,
-        shape = shape,
-        backgroundColor = backgroundColor,
-        contentColor = contentColor,
-        subtitleColor = subtitleColor,
         mainContextFont = mainContextFont,
         subContextFont = subContextFont,
         enableRipple = false,

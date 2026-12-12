@@ -85,7 +85,6 @@ data class PermissionStatus(
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val sharedPreferenceManager = SharedPreferenceManager(application)
     val themeOptions = ThemeSetting.entries.toTypedArray()
-    val themeFlags = themeOptions.map { it.nightModeFlag }.toTypedArray()
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps = _apps.asStateFlow()
@@ -486,6 +485,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _enableCoverTheme = MutableStateFlow(sharedPreferenceManager.coverThemeEnabled)
     val enableCoverTheme: StateFlow<Boolean> = _enableCoverTheme.asStateFlow()
 
+    private val _coverDisplaySize = MutableStateFlow(sharedPreferenceManager.coverDisplaySize)
+    val coverDisplaySize: StateFlow<IntSize> = _coverDisplaySize.asStateFlow()
+
     private val _isAccessibilityRestricted = MutableStateFlow(AccessibilityUtils.isAccessibilityRestricted(getApplication()))
     val isAccessibilityRestricted: StateFlow<Boolean> = _isAccessibilityRestricted.asStateFlow()
 
@@ -500,19 +502,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private var lastMultiTapTime: Long = 0
     private val multiTapCooldownMillis = 500L
     private var currentToast: Toast? = null
-
-    val activeNightModeFlag: StateFlow<Int> = combine(
-        _persistedThemeIndexFlow,
-        _dialogPreviewThemeIndex,
-        _showThemeDialog
-    ) { persistedIndex, previewIndex, isDialogShowing ->
-        val themeIndexToUse = if (isDialogShowing) previewIndex else persistedIndex
-        themeFlags.getOrElse(themeIndexToUse) { AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = themeFlags.getOrElse(sharedPreferenceManager.theme) { AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM }
-    )
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
@@ -540,6 +529,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             "visible_calendars" -> _visibleCalendars.value = sharedPreferenceManager.visibleCalendars
             "visible_notification_apps" -> _visibleNotificationApps.value = sharedPreferenceManager.visibleNotificationApps
             "theme" -> _persistedThemeIndexFlow.value = sharedPreferenceManager.theme
+            "cover_theme_enabled" -> _enableCoverTheme.value = sharedPreferenceManager.coverThemeEnabled
+            "cover_display_dimension_1", "cover_display_dimension_2" -> {
+                _coverDisplaySize.value = sharedPreferenceManager.coverDisplaySize
+            }
             "fab_single_tap_action" -> _fabSingleTapAction.value = FabAction.fromString(sharedPreferenceManager.fabSingleTapAction)
             "fab_double_tap_action" -> _fabDoubleTapAction.value = FabAction.fromString(sharedPreferenceManager.fabDoubleTapAction)
             "fab_long_press_action" -> _fabLongPressAction.value = FabAction.fromString(sharedPreferenceManager.fabLongPressAction)
@@ -583,11 +576,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     init {
         sharedPreferenceManager.registerListener(preferenceListener)
-        viewModelScope.launch {
-            activeNightModeFlag.collect { nightMode ->
-                AppCompatDelegate.setDefaultNightMode(nightMode)
-            }
-        }
         viewModelScope.launch {
             _persistedThemeIndexFlow.collect { index ->
                 _currentThemeTitle.value = themeOptions.getOrElse(index) { themeOptions.first { it.nightModeFlag == AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM } }.title
@@ -1006,12 +994,20 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun saveCoverDisplayMetrics(size: IntSize) {
         sharedPreferenceManager.coverDisplaySize = size
         sharedPreferenceManager.coverThemeEnabled = true
+        _coverDisplaySize.value = sharedPreferenceManager.coverDisplaySize
         _enableCoverTheme.value = true
         _showCoverSelectionDialog.value = false
     }
 
     fun applyCoverTheme(size: IntSize): Boolean {
         return sharedPreferenceManager.isCoverThemeApplied(size)
+    }
+
+    fun refreshThemeState() {
+        _persistedThemeIndexFlow.value = sharedPreferenceManager.theme
+        _blackedOutModeEnabled.value = sharedPreferenceManager.blackedOutModeEnabled
+        _enableCoverTheme.value = sharedPreferenceManager.coverThemeEnabled
+        _coverDisplaySize.value = sharedPreferenceManager.coverDisplaySize
     }
 
     fun onLanguageSettingClicked(context: Context) {

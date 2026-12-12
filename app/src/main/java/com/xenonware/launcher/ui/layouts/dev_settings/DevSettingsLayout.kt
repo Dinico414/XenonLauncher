@@ -18,23 +18,12 @@ fun DevSettingsLayout(
     appSize: IntSize,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        when (layoutType) {
-            LayoutType.COVER -> {
-                DevCoverSettings(
-                    onNavigateBack = onNavigateBack,
-                    viewModel = viewModel,
-                )
-            }
-
-            else -> {
-                DevDefaultSettings(
-                    onNavigateBack = onNavigateBack,
-                    viewModel = viewModel,
-                    layoutType = layoutType,
-                    isLandscape = isLandscape,
-                    appSize = appSize
-                )
-            }
-        }
+        DevSettings(
+            onNavigateBack = onNavigateBack,
+            viewModel = viewModel,
+            layoutType = layoutType,
+            isLandscape = isLandscape,
+            appSize = appSize
+        )
     }
 }

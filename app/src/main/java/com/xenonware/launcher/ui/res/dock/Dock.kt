@@ -105,10 +105,10 @@ import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.dockWidthCapDp
 import com.xenonware.launcher.util.sanitizeDockSizeScale
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlin.math.roundToInt
 
 internal enum class DockPage { Status, Apps, Media }
@@ -234,7 +234,6 @@ private fun rememberDockBottomPadding(
     return animated.coerceAtLeast(NoSpacing)
 }
 
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun DockPill(
     modifier: Modifier = Modifier,
@@ -380,7 +379,10 @@ fun DockPill(
                     .clip(CircleShape)
                     .then(
                         if (hazeState != null) {
-                            Modifier.hazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
+                            Modifier.hazeBlur(
+                                input = HazeInput.Sources(hazeState),
+                                style = HazeMaterials.ultraThin()
+                            )
                         } else Modifier
                     )
                     .background(baseDockColor.copy(alpha = dockAlpha))
@@ -478,7 +480,6 @@ fun DockPill(
 /* FAB                                                                     */
 /* ---------------------------------------------------------------------- */
 
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun DockFab(
     isAppDrawerVisible: Boolean,
@@ -545,7 +546,10 @@ private fun DockFab(
             }
             .then(
                 if (hazeState != null) {
-                    Modifier.hazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
+                    Modifier.hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = HazeMaterials.ultraThin()
+                    )
                 } else Modifier
             )
     ) {

@@ -1,12 +1,12 @@
 package com.xenonware.launcher.ui.layouts.settings
 
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,11 +22,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import com.xenon.mylibrary.ActivityScreen
 import com.xenon.mylibrary.theme.DeviceConfigProvider
 import com.xenon.mylibrary.theme.LayoutType
 import com.xenon.mylibrary.theme.LocalDeviceConfig
+import com.xenon.mylibrary.theme.isAppBarExpandable
 import com.xenon.mylibrary.values.IconSizeMedium
 import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.MediumPadding
@@ -45,7 +46,9 @@ import com.xenonware.launcher.util.LocalSubFontFamily
 import com.xenonware.launcher.viewmodel.FabConfigMode
 import com.xenonware.launcher.viewmodel.SettingsViewModel
 import com.xenonware.launcher.viewmodel.classes.CustomizationItems
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
@@ -65,14 +68,12 @@ fun CustomizationLayout(
         val density = LocalDensity.current
         val appHeight = with(density) { windowInfo.containerSize.height.toDp() }
 
-        // The expand rule is shared so every Xenon app agrees on it.
-        val isAppBarExpandable = when (layoutType) {
-            LayoutType.COVER -> false
-            LayoutType.SMALL -> false
-            LayoutType.COMPACT -> !isLandscape && !isCompact && appHeight >= 460.dp
-            LayoutType.MEDIUM -> true
-            LayoutType.EXPANDED -> true
-        }
+        val isAppBarExpandable = isAppBarExpandable(
+            layoutType = layoutType,
+            isLandscape = isLandscape,
+            isCompactDevice = isCompact,
+            appHeight = appHeight
+        )
 
         val hazeState = rememberHazeState()
 
@@ -100,7 +101,7 @@ fun CustomizationLayout(
             mainContextFont = mainFont,
             subContextFont = subFont,
             modifier = Modifier.hazeSource(hazeState),
-            content = { _ ->
+            content = { contentPadding ->
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -109,8 +110,7 @@ fun CustomizationLayout(
                             start = LargestPadding,
                             end = LargestPadding,
                             top = LargestPadding,
-                            bottom = WindowInsets.safeDrawing.asPaddingValues()
-                                .calculateBottomPadding() + LargestPadding
+                            bottom = max(contentPadding.calculateBottomPadding(), LargestPadding)
                         )
                 ) {
                     CustomizationItems(
@@ -149,101 +149,100 @@ fun CustomizationLayout(
         val fabSwipeUpValue by viewModel.fabSwipeUpValue.collectAsState()
         val showFabConfigMode by viewModel.showFabConfigMode.collectAsState()
         val installedShortcuts by viewModel.installedShortcuts.collectAsState()
-
-        if (showFontConfigDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                FontConfigDialog(
-                    initialMainFontType = mainFontType,
-                    initialSecondaryFontType = fontType,
-                    initialRobotoSettings = robotoFlexSettings,
-                    initialGoogleSansSettings = googleSansFlexSettings,
-                    onDismiss = { viewModel.setShowFontConfigDialog(false) },
-                    onSave = { mainType, secType, roboto, googleSans ->
-                        viewModel.setMainFontType(mainType)
-                        viewModel.setFontType(secType)
-                        viewModel.setRobotoFlexSettings(roboto)
-                        viewModel.setGoogleSansFlexSettings(googleSans)
-                        viewModel.setShowFontConfigDialog(false)
-                    }
-                )
-            }
-        }
-
-        if (showAppMenuOrderDialog) {
-            val currentOrder by viewModel.appMenuOrder.collectAsState()
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                AppMenuOrderDialog(
-                    initialOrder = currentOrder,
-                    onDismiss = { viewModel.setShowAppMenuOrderDialog(false) },
-                    onSave = { newOrder ->
-                        viewModel.setAppMenuOrder(newOrder)
-                        viewModel.setShowAppMenuOrderDialog(false)
-                    }
-                )
-            }
-        }
+        val showVisualizerConfigDialog by viewModel.showVisualizerConfigDialog.collectAsState()
 
         val showNotificationMessageDialog by viewModel.showNotificationMessageDialog.collectAsState()
         val notificationMessageType by viewModel.notificationMessageType.collectAsState()
 
-        if (showNotificationMessageDialog) {
+        val isAnyDialogOpen = showFontConfigDialog || showAppMenuOrderDialog ||
+                showNotificationMessageDialog || showGlobalIconPackDialog || showHiddenAppsDialog ||
+                showVisualizerConfigDialog ||
+                showFabConfigMode != FabConfigMode.NONE
+
+        val dialogHazeProgress by animateFloatAsState(
+            targetValue = if (isAnyDialogOpen) 1f else 0f,
+            animationSpec = tween(durationMillis = 300, easing = EaseOut),
+            label = "dialogHazeProgress"
+        )
+
+        val dialogHazeStyle = remember {
+            HazeBlurStyle {
+                alpha(dialogHazeProgress)
+            }
+        }
+
+        if (dialogHazeProgress > 0f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                NotificationMessageDialog(
-                    selectedType = notificationMessageType,
-                    onDismiss = { viewModel.setShowNotificationMessageDialog(false) },
-                    onSelectType = { type ->
-                        viewModel.setNotificationMessageType(type)
-                        viewModel.setShowNotificationMessageDialog(false)
-                    }
-                )
-            }
+                    .hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = dialogHazeStyle
+                    )
+            )
+        }
+
+        if (showFontConfigDialog) {
+            FontConfigDialog(
+                initialMainFontType = mainFontType,
+                initialSecondaryFontType = fontType,
+                initialRobotoSettings = robotoFlexSettings,
+                initialGoogleSansSettings = googleSansFlexSettings,
+                onDismiss = { viewModel.setShowFontConfigDialog(false) },
+                onSave = { mainType, secType, roboto, googleSans ->
+                    viewModel.setMainFontType(mainType)
+                    viewModel.setFontType(secType)
+                    viewModel.setRobotoFlexSettings(roboto)
+                    viewModel.setGoogleSansFlexSettings(googleSans)
+                    viewModel.setShowFontConfigDialog(false)
+                }
+            )
+        }
+
+        if (showAppMenuOrderDialog) {
+            val currentOrder by viewModel.appMenuOrder.collectAsState()
+            AppMenuOrderDialog(
+                initialOrder = currentOrder,
+                onDismiss = { viewModel.setShowAppMenuOrderDialog(false) },
+                onSave = { newOrder ->
+                    viewModel.setAppMenuOrder(newOrder)
+                    viewModel.setShowAppMenuOrderDialog(false)
+                }
+            )
+        }
+
+        if (showNotificationMessageDialog) {
+            NotificationMessageDialog(
+                selectedType = notificationMessageType,
+                onDismiss = { viewModel.setShowNotificationMessageDialog(false) },
+                onSelectType = { type ->
+                    viewModel.setNotificationMessageType(type)
+                    viewModel.setShowNotificationMessageDialog(false)
+                }
+            )
         }
 
         if (showGlobalIconPackDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                GlobalIconPackPicker(
-                    iconPacks = remember { viewModel.getInstalledIconPacks() },
-                    selectedPackage = globalIconPack,
-                    onPackSelect = { viewModel.setGlobalIconPack(it) },
-                    onDismiss = { viewModel.setShowGlobalIconPackDialog(false) }
-                )
-            }
+            GlobalIconPackPicker(
+                iconPacks = remember { viewModel.getInstalledIconPacks() },
+                selectedPackage = globalIconPack,
+                onPackSelect = { viewModel.setGlobalIconPack(it) },
+                onDismiss = { viewModel.setShowGlobalIconPackDialog(false) }
+            )
         }
 
         if (showHiddenAppsDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                NotificationManagerDialog(
-                    allApps = apps,
-                    visibleApps = hiddenApps,
-                    title = stringResource(R.string.hidden_apps),
-                    description = stringResource(R.string.hidden_apps_description),
-                    emptyMeansAllSelected = false,
-                    onDismiss = { viewModel.setShowHiddenApps(false) },
-                    onSave = { viewModel.setHiddenApps(it) },
-                    iconShape = iconShape,
-                    showShadow = showShadow
-                )
-            }
+            NotificationManagerDialog(
+                allApps = apps,
+                visibleApps = hiddenApps,
+                title = stringResource(R.string.hidden_apps),
+                description = stringResource(R.string.hidden_apps_description),
+                emptyMeansAllSelected = false,
+                onDismiss = { viewModel.setShowHiddenApps(false) },
+                onSave = { viewModel.setHiddenApps(it) },
+                iconShape = iconShape,
+                showShadow = showShadow
+            )
         }
 
         if (showFabConfigMode != FabConfigMode.NONE) {
@@ -261,43 +260,28 @@ fun CustomizationLayout(
                 FabConfigMode.SWIPE_UP -> fabSwipeUpValue
                 else -> ""
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                FabActionConfigDialog(
-                    configMode = showFabConfigMode,
-                    apps = apps,
-                    installedShortcuts = installedShortcuts,
-                    initialAction = initialAction,
-                    initialValue = initialValue,
-                    iconShape = iconShape,
-                    showShadow = showShadow,
-                    onDismiss = { viewModel.setShowFabConfig(FabConfigMode.NONE) },
-                    onSave = { action, value ->
-                        viewModel.setFabAction(showFabConfigMode, action, value)
-                        viewModel.setShowFabConfig(FabConfigMode.NONE)
-                    },
-                    onPickShortcut = {
-                        // If shortcut launcher needed, or handled
-                    }
-                )
-            }
+            FabActionConfigDialog(
+                configMode = showFabConfigMode,
+                apps = apps,
+                installedShortcuts = installedShortcuts,
+                initialAction = initialAction,
+                initialValue = initialValue,
+                iconShape = iconShape,
+                showShadow = showShadow,
+                onDismiss = { viewModel.setShowFabConfig(FabConfigMode.NONE) },
+                onSave = { action, value ->
+                    viewModel.setFabAction(showFabConfigMode, action, value)
+                    viewModel.setShowFabConfig(FabConfigMode.NONE)
+                },
+                onPickShortcut = {
+                }
+            )
         }
 
-        val showVisualizerConfigDialog by viewModel.showVisualizerConfigDialog.collectAsState()
-
         if (showVisualizerConfigDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeEffect(hazeState)
-            ) {
-                VisualizerConfigDialog(
-                    onDismiss = { viewModel.setShowVisualizerConfigDialog(false) }
-                )
-            }
+            VisualizerConfigDialog(
+                onDismiss = { viewModel.setShowVisualizerConfigDialog(false) }
+            )
         }
     }
 }

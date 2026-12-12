@@ -5,29 +5,34 @@ import android.content.ComponentName
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.max
 import com.xenon.mylibrary.ActivityScreen
 import com.xenon.mylibrary.res.DialogClearDataConfirmation
 import com.xenon.mylibrary.res.DialogCoverDisplaySelection
@@ -36,10 +41,14 @@ import com.xenon.mylibrary.res.DialogSignOut
 import com.xenon.mylibrary.res.DialogThemeSelection
 import com.xenon.mylibrary.res.DialogVersionNumber
 import com.xenon.mylibrary.res.ThemeSetting
+import com.xenon.mylibrary.theme.DeviceConfigProvider
+import com.xenon.mylibrary.theme.LayoutType
+import com.xenon.mylibrary.theme.LocalDeviceConfig
+import com.xenon.mylibrary.theme.coverValue
+import com.xenon.mylibrary.theme.isAppBarExpandable
 import com.xenon.mylibrary.values.IconSizeMedium
-import com.xenon.mylibrary.values.MediumLargeCornerRadius
+import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.MediumPadding
-import com.xenon.mylibrary.values.NoCornerRadius
 import com.xenon.mylibrary.values.NoSpacing
 import com.xenonware.launcher.BuildConfig
 import com.xenonware.launcher.R
@@ -58,12 +67,14 @@ import com.xenonware.launcher.viewmodel.FabConfigMode
 import com.xenonware.launcher.viewmodel.LauncherViewModel
 import com.xenonware.launcher.viewmodel.SettingsViewModel
 import com.xenonware.launcher.viewmodel.classes.SettingsItems
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
 @Composable
-fun CoverSettings(
+fun Settings(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel,
     onNavigateToDeveloperOptions: () -> Unit,
@@ -71,170 +82,210 @@ fun CoverSettings(
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     onConfirmSignOut: () -> Unit,
+    layoutType: LayoutType,
+    isLandscape: Boolean,
+    appSize: IntSize,
 ) {
-    val context = LocalContext.current
+    DeviceConfigProvider(appSize = appSize) {
 
-    val currentThemeTitle by viewModel.currentThemeTitle.collectAsState()
-    val showThemeDialog by viewModel.showThemeDialog.collectAsState()
-    val themeOptions = remember { ThemeSetting.entries.toTypedArray() }
-    val dialogSelectedThemeIndex by viewModel.dialogPreviewThemeIndex.collectAsState()
-    val showClearDataDialog by viewModel.showClearDataDialog.collectAsState()
-    val showResetSettingsDialog by viewModel.showResetSettingsDialog.collectAsState()
-    val showCoverSelectionDialog by viewModel.showCoverSelectionDialog.collectAsState()
-    val coverThemeEnabled by viewModel.enableCoverTheme.collectAsState()
+        val context = LocalContext.current
 
-    val showVersionDialog by viewModel.showVersionDialog.collectAsState()
-    val showBackupDialog by viewModel.showBackupDialog.collectAsState()
-    val showSignOutDialog by viewModel.showSignOutDialog.collectAsState()
-    val currentLanguage by viewModel.currentLanguage.collectAsState()
+        val currentThemeTitle by viewModel.currentThemeTitle.collectAsState()
+        val showThemeDialog by viewModel.showThemeDialog.collectAsState()
+        val themeOptions = remember { ThemeSetting.entries.toTypedArray() }
+        val dialogSelectedThemeIndex by viewModel.dialogPreviewThemeIndex.collectAsState()
+        val showClearDataDialog by viewModel.showClearDataDialog.collectAsState()
+        val showResetSettingsDialog by viewModel.showResetSettingsDialog.collectAsState()
+        val showCoverSelectionDialog by viewModel.showCoverSelectionDialog.collectAsState()
+        val coverThemeEnabled by viewModel.enableCoverTheme.collectAsState()
 
-    val showCalendarSelectionDialog by viewModel.showCalendarSelectionDialog.collectAsState()
-    val availableCalendars by viewModel.availableCalendars.collectAsState()
-    val visibleCalendars by viewModel.visibleCalendars.collectAsState()
-    val showNotificationManagerDialog by viewModel.showNotificationManagerDialog.collectAsState()
-    val visibleNotificationApps by viewModel.visibleNotificationApps.collectAsState()
-    val showHiddenAppsDialog by viewModel.showHiddenAppsDialog.collectAsState()
-    val hiddenApps by viewModel.hiddenApps.collectAsState()
-    val configShortcutType by viewModel.configShortcutType.collectAsState()
+        val showVersionDialog by viewModel.showVersionDialog.collectAsState()
+        val showBackupDialog by viewModel.showBackupDialog.collectAsState()
+        val showSignOutDialog by viewModel.showSignOutDialog.collectAsState()
+        val currentLanguage by viewModel.currentLanguage.collectAsState()
 
-    val showPermissionsDialog by viewModel.showPermissionsDialog.collectAsState()
-    val permissionsList by viewModel.permissionsList.collectAsState()
+        val showCalendarSelectionDialog by viewModel.showCalendarSelectionDialog.collectAsState()
+        val availableCalendars by viewModel.availableCalendars.collectAsState()
+        val visibleCalendars by viewModel.visibleCalendars.collectAsState()
+        val showNotificationManagerDialog by viewModel.showNotificationManagerDialog.collectAsState()
+        val visibleNotificationApps by viewModel.visibleNotificationApps.collectAsState()
+        val showHiddenAppsDialog by viewModel.showHiddenAppsDialog.collectAsState()
+        val hiddenApps by viewModel.hiddenApps.collectAsState()
+        val configShortcutType by viewModel.configShortcutType.collectAsState()
 
-    val globalIconPack by viewModel.globalIconPack.collectAsState()
-    val showGlobalIconPackDialog by viewModel.showGlobalIconPackDialog.collectAsState()
+        val showPermissionsDialog by viewModel.showPermissionsDialog.collectAsState()
+        val permissionsList by viewModel.permissionsList.collectAsState()
 
-    val showFabConfigMode by viewModel.showFabConfigMode.collectAsState()
-    val fabSingleTapAction by viewModel.fabSingleTapAction.collectAsState()
-    val fabDoubleTapAction by viewModel.fabDoubleTapAction.collectAsState()
-    val fabLongPressAction by viewModel.fabLongPressAction.collectAsState()
-    val fabSingleTapValue by viewModel.fabSingleTapValue.collectAsState()
-    val fabDoubleTapValue by viewModel.fabDoubleTapValue.collectAsState()
-    val fabLongPressValue by viewModel.fabLongPressValue.collectAsState()
-    val fabSwipeUpAction by viewModel.fabSwipeUpAction.collectAsState()
-    val fabSwipeUpValue by viewModel.fabSwipeUpValue.collectAsState()
+        val globalIconPack by viewModel.globalIconPack.collectAsState()
+        val showGlobalIconPackDialog by viewModel.showGlobalIconPackDialog.collectAsState()
 
-    val apps by viewModel.apps.collectAsState()
-    val iconShape by viewModel.drawerIconShape.collectAsState()
-    val showShadow by viewModel.drawerIconShadow.collectAsState()
+        val showFabConfigMode by viewModel.showFabConfigMode.collectAsState()
+        val fabSingleTapAction by viewModel.fabSingleTapAction.collectAsState()
+        val fabDoubleTapAction by viewModel.fabDoubleTapAction.collectAsState()
+        val fabLongPressAction by viewModel.fabLongPressAction.collectAsState()
+        val fabSingleTapValue by viewModel.fabSingleTapValue.collectAsState()
+        val fabDoubleTapValue by viewModel.fabDoubleTapValue.collectAsState()
+        val fabLongPressValue by viewModel.fabLongPressValue.collectAsState()
+        val fabSwipeUpAction by viewModel.fabSwipeUpAction.collectAsState()
+        val fabSwipeUpValue by viewModel.fabSwipeUpValue.collectAsState()
 
-    val timeShortcut by viewModel.timeShortcut.collectAsState()
-    val dateShortcut by viewModel.dateShortcut.collectAsState()
-    val weatherShortcut by viewModel.weatherShortcut.collectAsState()
+        val apps by viewModel.apps.collectAsState()
+        val iconShape by viewModel.drawerIconShape.collectAsState()
+        val showShadow by viewModel.drawerIconShadow.collectAsState()
 
-    val installedShortcuts by viewModel.installedShortcuts.collectAsState()
+        val timeShortcut by viewModel.timeShortcut.collectAsState()
+        val dateShortcut by viewModel.dateShortcut.collectAsState()
+        val weatherShortcut by viewModel.weatherShortcut.collectAsState()
 
-    val shortcutLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val data = result.data ?: return@rememberLauncherForActivityResult
-            // Legacy ACTION_CREATE_SHORTCUT result extras; deprecated but the only
-            // channel the pin-shortcut flow returns through.
-            @Suppress("DEPRECATION")
-            val intent = data.getParcelableExtra(
-                Intent.EXTRA_SHORTCUT_INTENT, Intent::class.java
-            )
-            @Suppress("DEPRECATION")
-            val name = data.getStringExtra(Intent.EXTRA_SHORTCUT_NAME)
+        val installedShortcuts by viewModel.installedShortcuts.collectAsState()
 
-            if (intent != null && name != null) {
-                val value = "$name|${intent.toUri(0)}"
-                viewModel.setFabAction(showFabConfigMode, FabAction.OPEN_SHORTCUT, value)
+        val shortcutLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                val data = result.data ?: return@rememberLauncherForActivityResult
+                @Suppress("DEPRECATION")
+                val intent = data.getParcelableExtra(
+                    Intent.EXTRA_SHORTCUT_INTENT, Intent::class.java
+                )
+                @Suppress("DEPRECATION")
+                val name = data.getStringExtra(Intent.EXTRA_SHORTCUT_NAME)
+
+                if (intent != null && name != null) {
+                    val value = "$name|${intent.toUri(0)}"
+                    viewModel.setFabAction(showFabConfigMode, FabAction.OPEN_SHORTCUT, value)
+                }
             }
         }
-    }
 
-    val packageManager = context.packageManager
-    val packageName = context.packageName
-    val packageInfo = remember {
-        try {
-            packageManager.getPackageInfo(packageName, 0)
-        } catch (_: Exception) {
-            null
+        val packageManager = context.packageManager
+        val packageName = context.packageName
+        val packageInfo = remember {
+            try {
+                packageManager.getPackageInfo(packageName, 0)
+            } catch (_: Exception) {
+                null
+            }
         }
-    }
-    val appVersion = packageInfo?.versionName ?: "N/A"
-    val xenonUIVersion = BuildConfig.XENON_UI_VERSION
-    val xenonCommonsVersion = BuildConfig.XENON_COMMONS_VERSION
+        val appVersion = packageInfo?.versionName ?: "N/A"
+        val xenonUIVersion = BuildConfig.XENON_UI_VERSION
+        val xenonCommonsVersion = BuildConfig.XENON_COMMONS_VERSION
 
-    val containerSize = LocalWindowInfo.current.containerSize
-    val applyCoverThemeActual = remember(containerSize, coverThemeEnabled) {
-        viewModel.applyCoverTheme(containerSize) && coverThemeEnabled
-    }
+        val containerSize = LocalWindowInfo.current.containerSize
+        val applyCoverTheme = remember(containerSize, coverThemeEnabled) {
+            viewModel.applyCoverTheme(containerSize)
+        }
 
+        val isCompact =
+            LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
+        val density = LocalDensity.current
+        val appHeight = with(density) { containerSize.height.toDp() }
 
-    val hazeState = rememberHazeState()
+        val isAppBarExpandable = isAppBarExpandable(
+            layoutType = layoutType,
+            isLandscape = isLandscape,
+            isCompactDevice = isCompact,
+            appHeight = appHeight
+        )
 
-    val mainFont = LocalMainFontFamily.current
-    val subFont = LocalSubFontFamily.current
+        val hazeState = rememberHazeState()
 
-    val coverScreenBackgroundColor = Color.Black
-    val coverScreenContentColor = Color.White
+        val mainFont = LocalMainFontFamily.current
+        val subFont = LocalSubFontFamily.current
 
-    ActivityScreen(
-        titleText = stringResource(id = R.string.settings),
+        val contentHorizontalPadding = coverValue(LargestPadding, NoSpacing)
+        val contentTopPadding = coverValue(LargestPadding, MediumPadding)
+        val contentBottomPadding = coverValue(LargestPadding, MediumPadding)
 
-        navigationIconStartPadding = MediumPadding,
-        navigationIconPadding = MediumPadding,
-        navigationIconSpacing = NoSpacing,
-
-        navigationIcon = {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = stringResource(R.string.navigate_back_description),
-                modifier = Modifier.size(IconSizeMedium)
-            )
-        },
-        expandable = false,
-        onNavigationIconClick = onNavigateBack,
-        hasNavigationIconExtraContent = false,
-        actions = {},
-        mainContextFont = mainFont,
-        subContextFont = subFont,
-        screenBackgroundColor = coverScreenBackgroundColor,
-        contentBackgroundColor = coverScreenBackgroundColor,
-        appBarNavigationIconContentColor = coverScreenContentColor,
-        contentCornerRadius = NoCornerRadius,
-        modifier = Modifier.hazeSource(hazeState),
-        content = { _ ->
+        val contentSlot: @Composable (PaddingValues) -> Unit = { contentPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(
-                        bottom = WindowInsets.safeDrawing.asPaddingValues()
-                            .calculateBottomPadding() + MediumPadding, top = MediumPadding
+                        start = contentHorizontalPadding,
+                        end = contentHorizontalPadding,
+                        top = contentTopPadding,
+                        bottom = max(
+                            contentPadding.calculateBottomPadding(),
+                            contentBottomPadding
+                        )
                     )
             ) {
                 SettingsItems(
                     viewModel = viewModel,
                     currentThemeTitle = currentThemeTitle,
-                    applyCoverTheme = applyCoverThemeActual,
+                    applyCoverTheme = applyCoverTheme,
                     coverThemeEnabled = coverThemeEnabled,
                     currentLanguage = currentLanguage,
                     appVersion = appVersion,
-                    tileBackgroundColor = coverScreenBackgroundColor,
-                    tileContentColor = coverScreenContentColor,
-                    tileSubtitleColor = coverScreenContentColor.copy(alpha = 0.7f),
-                    tileShapeOverride = RoundedCornerShape(MediumLargeCornerRadius),
-                    useGroupStyling = false,
                     state = state,
                     onNavigateToDeveloperOptions = onNavigateToDeveloperOptions,
                     onSignInClick = onSignInClick,
                     onSignOutClick = onSignOutClick,
-                    onShowHiddenApps = { viewModel.setShowHiddenApps(true) },
                     onConfigShortcut = { viewModel.setConfigShortcut(it) },
                     mainContextFont = mainFont,
                     subContextFont = subFont
                 )
             }
-        })
-    if (showGlobalIconPackDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        }
+
+        ActivityScreen(
+            titleText = stringResource(id = R.string.settings),
+
+            expandable = isAppBarExpandable,
+
+            navigationIconStartPadding = MediumPadding,
+            navigationIconPadding = MediumPadding,
+            navigationIconSpacing = NoSpacing,
+            navigationIcon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.navigate_back_description),
+                    modifier = Modifier.size(IconSizeMedium)
+                )
+            },
+            onNavigationIconClick = onNavigateBack,
+            hasNavigationIconExtraContent = false,
+            actions = {},
+            mainContextFont = mainFont,
+            subContextFont = subFont,
+            modifier = Modifier.hazeSource(hazeState),
+            content = contentSlot
+        )
+
+        val isAnyDialogOpen = showGlobalIconPackDialog || showThemeDialog || showCoverSelectionDialog ||
+                showClearDataDialog || showResetSettingsDialog || showVersionDialog || showSignOutDialog ||
+                showBackupDialog || showCalendarSelectionDialog || showNotificationManagerDialog ||
+                showHiddenAppsDialog || showPermissionsDialog ||
+                configShortcutType != null || showFabConfigMode != FabConfigMode.NONE
+
+        var dialogHazeTarget by remember { mutableFloatStateOf(0f) }
+        LaunchedEffect(isAnyDialogOpen) { dialogHazeTarget = if (isAnyDialogOpen) 1f else 0f }
+        val dialogHazeProgress by animateFloatAsState(
+            targetValue = dialogHazeTarget,
+            animationSpec = tween(durationMillis = 300, easing = EaseOut),
+            label = "dialogHazeProgress"
+        )
+
+        val dialogHazeStyle = remember {
+            HazeBlurStyle {
+                alpha(dialogHazeProgress)
+            }
+        }
+
+        if (dialogHazeProgress > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = dialogHazeStyle
+                    )
+            )
+        }
+
+        if (showGlobalIconPackDialog) {
             GlobalIconPackPicker(
                 iconPacks = remember { viewModel.getInstalledIconPacks() },
                 selectedPackage = globalIconPack,
@@ -242,13 +293,7 @@ fun CoverSettings(
                 onDismiss = { viewModel.setShowGlobalIconPackDialog(false) }
             )
         }
-    }
-    if (showThemeDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showThemeDialog) {
             DialogThemeSelection(
                 themeOptions = themeOptions,
                 currentThemeIndex = dialogSelectedThemeIndex,
@@ -261,13 +306,7 @@ fun CoverSettings(
                 subContextFont = subFont
             )
         }
-    }
-    if (showCoverSelectionDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showCoverSelectionDialog) {
             DialogCoverDisplaySelection(
                 onConfirm = {
                     viewModel.saveCoverDisplayMetrics(
@@ -283,13 +322,7 @@ fun CoverSettings(
                 subContextFont = subFont
             )
         }
-    }
-    if (showClearDataDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showClearDataDialog) {
             DialogClearDataConfirmation(
                 onConfirm = { viewModel.confirmClearData() },
                 onDismiss = { viewModel.dismissClearDataDialog() },
@@ -300,13 +333,7 @@ fun CoverSettings(
                 subContextFont = subFont
             )
         }
-    }
-    if (showResetSettingsDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showResetSettingsDialog) {
             DialogResetSettingsConfirmation(
                 onConfirm = { viewModel.confirmResetSettings() },
                 onDismiss = { viewModel.dismissResetSettingsDialog() },
@@ -317,14 +344,7 @@ fun CoverSettings(
                 subContextFont = subFont
             )
         }
-    }
-
-    if (showVersionDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showVersionDialog) {
             DialogVersionNumber(
                 onDismiss = { viewModel.dismissVersionDialog() },
                 dialogTitle = stringResource(id = R.string.version),
@@ -339,13 +359,7 @@ fun CoverSettings(
                 subContextFont = subFont
             )
         }
-    }
-    if (showSignOutDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showSignOutDialog) {
             DialogSignOut(
                 onConfirm = onConfirmSignOut,
                 onDismiss = { viewModel.dismissSignOutDialog() },
@@ -356,27 +370,15 @@ fun CoverSettings(
                 subContextFont = subFont
             )
         }
-    }
 
-    if (showBackupDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showBackupDialog) {
             BackupRestoreDialog(
                 viewModel = viewModel,
                 onDismiss = { viewModel.setShowBackupDialog(false) }
             )
         }
-    }
 
-    if (showCalendarSelectionDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showCalendarSelectionDialog) {
             CalendarSelectionDialog(
                 availableCalendars = availableCalendars,
                 selectedCalendars = visibleCalendars,
@@ -384,14 +386,8 @@ fun CoverSettings(
                 onSave = { viewModel.setVisibleCalendars(it) }
             )
         }
-    }
 
-    if (showNotificationManagerDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showNotificationManagerDialog) {
             NotificationManagerDialog(
                 allApps = apps,
                 visibleApps = visibleNotificationApps,
@@ -401,14 +397,8 @@ fun CoverSettings(
                 showShadow = showShadow
             )
         }
-    }
 
-    if (showHiddenAppsDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showHiddenAppsDialog) {
             NotificationManagerDialog(
                 allApps = apps,
                 visibleApps = hiddenApps,
@@ -421,33 +411,21 @@ fun CoverSettings(
                 showShadow = showShadow
             )
         }
-    }
 
-    if (showPermissionsDialog) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showPermissionsDialog) {
             PermissionsDialog(
                 permissions = permissionsList,
                 onDismiss = { viewModel.setShowPermissionsDialog(false) },
                 onOpenPermission = { viewModel.openPermissionSettings(context, it) }
             )
         }
-    }
 
-    configShortcutType?.let { type ->
-        val initialValue = when (type) {
-            LauncherViewModel.ShortcutType.TIME -> timeShortcut
-            LauncherViewModel.ShortcutType.DATE -> dateShortcut
-            LauncherViewModel.ShortcutType.WEATHER -> weatherShortcut
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        configShortcutType?.let { type ->
+            val initialValue = when (type) {
+                LauncherViewModel.ShortcutType.TIME -> timeShortcut
+                LauncherViewModel.ShortcutType.DATE -> dateShortcut
+                LauncherViewModel.ShortcutType.WEATHER -> weatherShortcut
+            }
             ShortcutConfigDialog(
                 type = type,
                 apps = apps,
@@ -458,28 +436,22 @@ fun CoverSettings(
                 onSave = { viewModel.saveShortcut(type, it) }
             )
         }
-    }
 
-    if (showFabConfigMode != FabConfigMode.NONE) {
-        val initialAction = when (showFabConfigMode) {
-            FabConfigMode.SINGLE -> fabSingleTapAction
-            FabConfigMode.DOUBLE -> fabDoubleTapAction
-            FabConfigMode.LONG -> fabLongPressAction
-            FabConfigMode.SWIPE_UP -> fabSwipeUpAction
-            else -> FabAction.NONE
-        }
-        val initialValue = when (showFabConfigMode) {
-            FabConfigMode.SINGLE -> fabSingleTapValue
-            FabConfigMode.DOUBLE -> fabDoubleTapValue
-            FabConfigMode.LONG -> fabLongPressValue
-            FabConfigMode.SWIPE_UP -> fabSwipeUpValue
-            else -> ""
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeEffect(hazeState)
-        ) {
+        if (showFabConfigMode != FabConfigMode.NONE) {
+            val initialAction = when (showFabConfigMode) {
+                FabConfigMode.SINGLE -> fabSingleTapAction
+                FabConfigMode.DOUBLE -> fabDoubleTapAction
+                FabConfigMode.LONG -> fabLongPressAction
+                FabConfigMode.SWIPE_UP -> fabSwipeUpAction
+                else -> FabAction.NONE
+            }
+            val initialValue = when (showFabConfigMode) {
+                FabConfigMode.SINGLE -> fabSingleTapValue
+                FabConfigMode.DOUBLE -> fabDoubleTapValue
+                FabConfigMode.LONG -> fabLongPressValue
+                FabConfigMode.SWIPE_UP -> fabSwipeUpValue
+                else -> ""
+            }
             FabActionConfigDialog(
                 configMode = showFabConfigMode,
                 apps = apps,

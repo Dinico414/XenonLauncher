@@ -12,10 +12,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
+import com.xenon.mylibrary.theme.CoverTokens
+import com.xenon.mylibrary.theme.DefaultCoverTokens
 import com.xenon.mylibrary.theme.LayoutType
+import com.xenon.mylibrary.theme.ProvideCoverMode
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
+import com.xenon.mylibrary.theme.resolveLayoutType
 import com.xenonware.launcher.util.LocalMainFontFamily
 import com.xenonware.launcher.util.LocalSubFontFamily
 
@@ -28,6 +31,7 @@ fun ScreenEnvironment(
     navigationBarDarkIconsOverride: Boolean? = null,
     fontFamily: FontFamily = FontFamily.Default,
     mainFont: FontFamily = QuicksandTitleVariable,
+    coverTokens: CoverTokens = DefaultCoverTokens,
     content: @Composable (layoutType: LayoutType, isLandscape: Boolean) -> Unit
 ) {
     val configuration = LocalConfiguration.current
@@ -40,16 +44,11 @@ fun ScreenEnvironment(
         val screenHeight = this.maxHeight
         val dimensionForLayout = if (isLandscape) screenHeight else screenWidth
 
-        val layoutType = when {
-            coverTheme -> LayoutType.COVER
-            dimensionForLayout < 320.dp -> LayoutType.SMALL
-            dimensionForLayout < 600.dp -> LayoutType.COMPACT
-            dimensionForLayout < 840.dp -> LayoutType.MEDIUM
-            else -> LayoutType.EXPANDED
-        }
+        val layoutType = resolveLayoutType(dimensionForLayout, coverTheme)
+        val isCoverMode = layoutType == LayoutType.COVER
 
         val appIsDarkTheme = when {
-            layoutType == LayoutType.COVER -> true
+            isCoverMode -> true
             else -> when (themePreference) {
                 0 -> false
                 1 -> true
@@ -65,13 +64,14 @@ fun ScreenEnvironment(
                 darkTheme = appIsDarkTheme,
                 useBlackedOutDarkTheme = appIsDarkTheme && blackedOutModeEnabled,
                 dynamicColor = useDynamicColor,
-                isCoverMode = layoutType == LayoutType.COVER
+                isCoverMode = isCoverMode
             ) {
+                @Suppress("DEPRECATION")
                 val systemUiController = rememberSystemUiController()
                 val view = LocalView.current
 
                 val darkIconsForSystemBars =
-                    layoutType != LayoutType.COVER && !appIsDarkTheme
+                    !isCoverMode && !appIsDarkTheme
 
                 if (!view.isInEditMode) {
                     SideEffect {
@@ -86,7 +86,9 @@ fun ScreenEnvironment(
                         )
                     }
                 }
-                content(layoutType, isLandscape)
+                ProvideCoverMode(isCoverMode = isCoverMode, coverTokens = coverTokens) {
+                    content(layoutType, isLandscape)
+                }
             }
         }
     }

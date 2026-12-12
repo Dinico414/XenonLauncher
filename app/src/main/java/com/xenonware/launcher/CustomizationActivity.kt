@@ -4,12 +4,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntSize
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import com.xenonware.launcher.data.SharedPreferenceManager
@@ -25,9 +28,10 @@ class CustomizationActivity : ComponentActivity() {
     private val sharedPreferenceManager by lazy { SharedPreferenceManager(application) }
     private lateinit var settingsViewModel: SettingsViewModel
 
-    private var lastAppliedTheme: Int = -1
-    private var lastAppliedCoverThemeEnabled: Boolean = false
-    private var lastAppliedBlackedOutMode: Boolean = false
+    private var themePreferenceState by mutableIntStateOf(0)
+    private var blackedOutModeState by mutableStateOf(false)
+    private var coverThemeEnabledState by mutableStateOf(false)
+    private var coverDisplaySizeState by mutableStateOf(IntSize.Zero)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,29 +43,30 @@ class CustomizationActivity : ComponentActivity() {
             SettingsViewModel.SettingsViewModelFactory(application)
         )[SettingsViewModel::class.java]
 
-        val initialThemePref = sharedPreferenceManager.theme
-        val initialCoverThemeEnabledSetting = sharedPreferenceManager.coverThemeEnabled
-        val initialBlackedOutMode = sharedPreferenceManager.blackedOutModeEnabled
-
-        updateAppCompatDelegateTheme(initialThemePref)
-
-        lastAppliedTheme = initialThemePref
-        lastAppliedCoverThemeEnabled = initialCoverThemeEnabledSetting
-        lastAppliedBlackedOutMode = initialBlackedOutMode
+        themePreferenceState = sharedPreferenceManager.theme
+        blackedOutModeState = sharedPreferenceManager.blackedOutModeEnabled
+        coverThemeEnabledState = sharedPreferenceManager.coverThemeEnabled
+        coverDisplaySizeState = sharedPreferenceManager.coverDisplaySize
 
         setContent {
             val currentContainerSize = LocalWindowInfo.current.containerSize
-            
-            val activeNightMode by settingsViewModel.activeNightModeFlag.collectAsState()
-            LaunchedEffect(activeNightMode) {
-                AppCompatDelegate.setDefaultNightMode(activeNightMode)
-            }
 
-            val themePref by settingsViewModel.currentThemeIndex.collectAsState()
-            val blackedOut by settingsViewModel.blackedOutModeEnabled.collectAsState()
-            val coverThemeEnabled by settingsViewModel.enableCoverTheme.collectAsState()
+            val vmThemePref by settingsViewModel.currentThemeIndex.collectAsState()
+            val vmBlackedOut by settingsViewModel.blackedOutModeEnabled.collectAsState()
+            val vmCoverThemeEnabled by settingsViewModel.enableCoverTheme.collectAsState()
+            val vmCoverDisplaySize by settingsViewModel.coverDisplaySize.collectAsState()
 
-            val applyCoverTheme = remember(currentContainerSize, coverThemeEnabled) {
+            LaunchedEffect(vmThemePref) { themePreferenceState = vmThemePref }
+            LaunchedEffect(vmBlackedOut) { blackedOutModeState = vmBlackedOut }
+            LaunchedEffect(vmCoverThemeEnabled) { coverThemeEnabledState = vmCoverThemeEnabled }
+            LaunchedEffect(vmCoverDisplaySize) { coverDisplaySizeState = vmCoverDisplaySize }
+
+            val themePref = themePreferenceState
+            val blackedOut = blackedOutModeState
+            val coverThemeEnabled = coverThemeEnabledState
+            val coverDisplaySize = coverDisplaySizeState
+
+            val applyCoverTheme = remember(currentContainerSize, coverThemeEnabled, coverDisplaySize) {
                 settingsViewModel.applyCoverTheme(currentContainerSize)
             }
 
@@ -121,31 +126,10 @@ class CustomizationActivity : ComponentActivity() {
         super.onResume()
         settingsViewModel.updateCurrentLanguage()
 
-        val currentThemePref = sharedPreferenceManager.theme
-        val currentCoverThemeEnabledSetting = sharedPreferenceManager.coverThemeEnabled
-        val currentBlackedOutMode = sharedPreferenceManager.blackedOutModeEnabled
-
-        if (currentThemePref != lastAppliedTheme ||
-            currentCoverThemeEnabledSetting != lastAppliedCoverThemeEnabled ||
-            currentBlackedOutMode != lastAppliedBlackedOutMode
-        ) {
-            if (currentThemePref != lastAppliedTheme) {
-                updateAppCompatDelegateTheme(currentThemePref)
-            }
-
-            lastAppliedTheme = currentThemePref
-            lastAppliedCoverThemeEnabled = currentCoverThemeEnabledSetting
-            lastAppliedBlackedOutMode = currentBlackedOutMode
-
-            recreate()
-        }
-    }
-
-    private fun updateAppCompatDelegateTheme(themePref: Int) {
-        if (themePref >= 0 && themePref < sharedPreferenceManager.themeFlag.size) {
-            AppCompatDelegate.setDefaultNightMode(sharedPreferenceManager.themeFlag[themePref])
-        } else {
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-        }
+        settingsViewModel.refreshThemeState()
+        themePreferenceState = sharedPreferenceManager.theme
+        blackedOutModeState = sharedPreferenceManager.blackedOutModeEnabled
+        coverThemeEnabledState = sharedPreferenceManager.coverThemeEnabled
+        coverDisplaySizeState = sharedPreferenceManager.coverDisplaySize
     }
 }
