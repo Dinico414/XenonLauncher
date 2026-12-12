@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.times
+import com.xenon.mylibrary.R
 import com.xenon.mylibrary.values.ExtraLargerSpacing
 import com.xenon.mylibrary.values.ExtraLargestSpacing
 import com.xenon.mylibrary.values.MassiveCornerRadius
@@ -45,29 +46,24 @@ import com.xenon.mylibrary.values.MediumSpacer
 import com.xenon.mylibrary.values.SmallPadding
 import com.xenon.mylibrary.values.SmallSpacer
 import com.xenon.mylibrary.values.SmallerPadding
-import com.xenon.mylibrary.R
 import com.xenonware.launcher.ui.res.dock.StatusCounters
-import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.fitScale
+import com.xenonware.launcher.util.mainFontFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import kotlin.time.Duration.Companion.milliseconds
 
-/** The ideal sizes: nothing is ever drawn larger than these. */
 private val TimeFontSize = 16.sp
 private val DateFontSize = 10.sp
 private val TemperatureFontSize = 14.sp
 
-/**
- * Line heights are pinned to the ideal font sizes rather than derived from them, so the clock
- * and the date keep their vertical spacing no matter how far the text shrinks.
- */
 private val TimeLineHeight = 20.sp
 private val DateLineHeight = 13.sp
 
 @Composable
 fun Glancly(
+    modifier: Modifier = Modifier,
     time: String,
     date: String,
     temperature: String,
@@ -78,7 +74,6 @@ fun Glancly(
     onDateClick: () -> Unit,
     onWeatherClick: () -> Unit,
     pillInteractionSource: MutableInteractionSource,
-    modifier: Modifier = Modifier,
 ) {
     val contentColor = LocalContentColor.current
     val scope = rememberCoroutineScope()
@@ -92,10 +87,9 @@ fun Glancly(
         }
     }
 
-    // Re-evaluated whenever the clock string changes so it flips at dusk/dawn.
     val isDay = remember(time) {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        hour in 6..18 // 6:00 AM – 6:59 PM counts as day
+        hour in 6..18
     }
 
     val weatherRes = remember(condition, isDay) {
@@ -266,10 +260,6 @@ private fun ClockColumn(
     }
 }
 
-/**
- * The weather icon, the gap and the temperature are measured as one group and shrunk by one
- * factor, so the icon gives up width too and the text has less to give up on its own.
- */
 @Composable
 private fun WeatherRow(
     temperature: String,

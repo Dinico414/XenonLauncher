@@ -192,7 +192,6 @@ import com.xenon.mylibrary.values.SmallSpacer
 import com.xenon.mylibrary.values.SmallerSpacing
 import com.xenonware.launcher.R
 import com.xenonware.launcher.model.AppInfo
-import com.xenonware.launcher.util.AppDrawerGridSize
 import com.xenonware.launcher.model.AppMenuItem
 import com.xenonware.launcher.model.SearchHistoryEntry
 import com.xenonware.launcher.model.SearchHistoryType
@@ -201,6 +200,7 @@ import com.xenonware.launcher.ui.res.AllAppsDivider
 import com.xenonware.launcher.ui.res.notification.NotificationBadge
 import com.xenonware.launcher.ui.res.search.SearchHistoryItem
 import com.xenonware.launcher.ui.res.search.SearchResultItem
+import com.xenonware.launcher.util.AppDrawerGridSize
 import com.xenonware.launcher.util.LocalDragDropState
 import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.matches
@@ -224,7 +224,6 @@ enum class SearchType {
     Apps, Contacts, Files, Web
 }
 
-/** Thickness of the focus outline drawn around the highlighted row in the list layout. */
 private val AppListItemFocusRingWidth = 2.dp
 
 @Composable
@@ -243,12 +242,11 @@ fun AppDrawer(
     onToggleLayout: () -> Unit = {},
     appDrawerGridSize: AppDrawerGridSize = AppDrawerGridSize.DEFAULT,
     onGridSizeChange: (AppDrawerGridSize) -> Unit = {},
+    iconSizeScale: Float = 1f,
     onProgress: (Float) -> Unit = {},
     blurEnabled: Boolean = true,
     onSearchActiveChange: (Boolean) -> Unit = {},
     closeSearchTrigger: Int = 0,
-    // When this increments the drawer drops any in-progress search on the next composition, so a
-    // dismissed drawer never comes back with the query the user typed last time.
     resetSearchOnCompose: Int = 0,
     showLabels: Boolean = true,
     hideDockScrolling: Boolean = false,
@@ -267,9 +265,6 @@ fun AppDrawer(
     val windowInfo = LocalWindowInfo.current
     val windowWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
     val isWideScreen = windowWidthDp >= 640.dp
-    // The column preset only covers the portrait phone/tablet case. Landscape and desktop-sized
-    // windows keep their width-derived counts, where a fixed count would waste space or crowd the
-    // icons.
     val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
     val gridColumns = if (isPortrait) {
         appDrawerGridSize.portraitColumns(isTablet = isWideScreen)
@@ -290,14 +285,8 @@ fun AppDrawer(
     val gridState = rememberLazyGridState()
     val listState = rememberLazyGridState()
 
-    // ---- Non-touch navigation (keyboard / D-pad / TV remote / gamepad / accessibility) ----
-    // Navigation rides on Android's own focus system: each app cell is a focus target, so arrows,
-    // D-pad, TV remotes, a controller and MindControl's arrow actions all move the highlight using
-    // the single mechanism the platform already provides. We only track which cell is focused.
     var focusedAppIndex by remember { mutableIntStateOf(-1) }
 
-    // One stable requester per app so a cell can be focused programmatically (first item on open)
-    // and so accessibility focus search can land on it.
     val itemFocusRequesters = remember { mutableStateMapOf<String, FocusRequester>() }
 
     fun appKey(app: AppInfo): String =
@@ -306,8 +295,6 @@ fun AppDrawer(
     fun requesterFor(app: AppInfo): FocusRequester =
         itemFocusRequesters.getOrPut(appKey(app)) { FocusRequester() }
 
-    // Keyed on resetSearchOnCompose so a fresh drawer is built with an empty query rather than
-    // restoring the one typed into a previous incarnation of the drawer.
     var searchQuery by remember(resetSearchOnCompose) { mutableStateOf("") }
     val searchResults by viewModel.searchResults.collectAsState()
     val searchHistory by viewModel.searchHistory.collectAsState()
@@ -355,9 +342,6 @@ fun AppDrawer(
     var isSearchFocused by remember { mutableStateOf(false) }
     var searchResultPressOffset by remember { mutableStateOf(Offset.Zero) }
     var isSearchActiveInternal by remember(resetSearchOnCompose) { mutableStateOf(false) }
-    // Set when the user taps the bar; focus is requested on the next frame once the
-    // layout has settled. Requesting focus inline (same frame as the search-UI
-    // recomposition) was a no-op because the field's focus node moved mid-layout.
     var pendingSearchFocus by remember { mutableStateOf(false) }
 
     val isSearchUIActive = isSearchFocused || searchQuery.isNotEmpty() || isSearchActiveInternal
@@ -382,12 +366,6 @@ fun AppDrawer(
     var showGridSizeDialog by remember { mutableStateOf(false) }
     var searchResultMenuApp by remember { mutableStateOf<AppInfo?>(null) }
     var appMenuInfo by remember { mutableStateOf<Pair<AppInfo, Offset>?>(null) }
-
-    // Where the open context menu's card was laid out, in this drawer's coordinates, keyed by
-    // the app it belongs to so a late measurement from a closing menu can never position the
-    // disc for the next one. XenonDropDown is a Popup sized to its card, so the popup's root
-    // coordinates are the card's final bounds: untouched by the scale-in animation (that lives
-    // on the Column inside) and re-reported by Compose whenever the popup window moves.
     var drawerOrigin by remember { mutableStateOf(Offset.Zero) }
     var drawerInWindow by remember { mutableStateOf(Offset.Zero) }
     var menuCard by remember { mutableStateOf<Pair<AppInfo, Rect>?>(null) }
@@ -418,7 +396,6 @@ fun AppDrawer(
     var searchBarAnchor by remember { mutableStateOf(Offset.Zero) }
 
     val recentCount = if (isWideScreen) 6 else 4
-    // Deduplicated so each app can serve as a stable composition key
     val recentApps = remember(recentlyOpened) {
         recentlyOpened.distinctBy { it.packageName }.take(recentCount)
     }
@@ -433,7 +410,6 @@ fun AppDrawer(
         }
     }
 
-    // Autofocus search when scrolled to top
     val shouldOpenKeyboard = remember(openKeyboard, openKeyboardPortraitOnly, configuration.orientation) {
         if (openKeyboardPortraitOnly) {
             openKeyboard && configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
@@ -450,12 +426,8 @@ fun AppDrawer(
         }
     }
 
-    // Focus the search field after the search UI has settled. Covers both a plain
-    // tap on the bar and the auto-open-keyboard path. Waiting one frame (or a couple)
-    // lets the field's focus target exist before we request focus on it.
     LaunchedEffect(pendingSearchFocus, isSearchActiveInternal) {
         if (pendingSearchFocus) {
-            // Let the triggering recomposition + layout land first.
             withFrameNanos { }
             withFrameNanos { }
             focusRequester.requestFocus()
@@ -463,8 +435,6 @@ fun AppDrawer(
             pendingSearchFocus = false
         }
     }
-
-    // Unfocus and hide keyboard when scrolling down if search is empty
     LaunchedEffect(isAtTop) {
         if (!isAtTop && searchQuery.isEmpty()) {
             focusManager.clearFocus()
@@ -497,7 +467,6 @@ fun AppDrawer(
         }
     }
 
-    // Unique by package and class name so each activity gets its own launcher item.
     val filteredApps = remember(apps, allApps, searchQuery, showHiddenAppsInSearch) {
         if (searchQuery.isBlank()) apps
         else {
@@ -506,16 +475,9 @@ fun AppDrawer(
         }
     }
 
-    // Hardware keys reach the drawer through a handler installed in a DisposableEffect, which keeps
-    // the lambda from the composition that created it. Reading the live list through a State (rather
-    // than capturing this recomposition's value) keeps Enter and the highlight in sync with what is
-    // actually on screen.
     val currentFilteredApps by rememberUpdatedState(filteredApps)
-    // Same reason as above, for the contact / file / web tabs, whose rows come from [filteredResults].
     val currentFilteredResults by rememberUpdatedState(filteredResults)
 
-    // Number of columns the app grid currently lays out with, so arrow-key movement matches what
-    // the user sees. Each cell in the list layout effectively spans the whole row (1 column).
     val navColumns = if (isGridLayout && selectedSearchType == SearchType.Apps) {
         gridColumns
     } else {
@@ -546,8 +508,6 @@ fun AppDrawer(
                 onDismiss()
             }
             is SearchResult.Web -> {
-                // A free-text query can contain spaces, '&', '#', '+' ... which would truncate or
-                // corrupt the URL, so it is percent-encoded before being put in the query string.
                 val url = if (result.isUrl) withDefaultScheme(result.query)
                 else "https://www.google.com/search?q=${Uri.encode(result.query)}"
                 context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
@@ -556,18 +516,7 @@ fun AppDrawer(
         }
     }
 
-    /**
-     * Acts on the query itself when the user presses Enter. The decision lives in
-     * [resolveSearchSubmit]; this only carries it out. Returns true when Enter was consumed, false
-     * when the caller should fall back to its usual "open the highlighted app" behaviour.
-     *
-     * Works in every search category, so Enter means the same thing wherever the user is: open the
-     * one thing the query points at, or search the web when it points at nothing.
-     */
     fun submitSearch(): Boolean {
-        // The rows the user can actually see in this category. The app grid also lists query-derived
-        // web rows appended after the apps, so the visible app list has to be taken before that
-        // tail - counting a web row as an app would make "exactly one app matched" never true.
         val visibleResults: List<SearchResult> = when (selectedSearchType) {
             SearchType.Apps -> currentFilteredApps.map { SearchResult.App(it) }
             else -> currentFilteredResults
@@ -605,37 +554,24 @@ fun AppDrawer(
         }
     }
 
-    // ---- Non-touch navigation handlers (need `scope` and `closeSearchOrDismiss`, so they live
-    // after those declarations). ----
     val scope = rememberCoroutineScope()
 
-    // The apps the highlight moves through: the grid list only. The recent row is a shortcut strip
-    // whose apps also appear in the grid, so including it here would highlight the same app twice.
     fun navItems(): List<AppInfo> = filteredApps
 
-    // True when the grid cell at [navIndex] (position in [navItems]) carries the highlight.
     fun isNavIndexFocused(navIndex: Int): Boolean = focusedAppIndex == navIndex
 
-    // Grid index of the app at [navIndex] in [navItems]: the grid reserves its first spanned slot
-    // for the recent/web header, so the apps start at list index 1.
     fun gridIndexOf(navIndex: Int): Int {
         val headerOffset = if (isGridLayout && selectedSearchType == SearchType.Apps) 1 else 0
         return (navIndex + headerOffset).coerceAtLeast(0)
     }
 
-    // Scrolls just enough to bring the grid item at [targetIndex] fully into view - one small step
-    // at a time. It never calls animateScrollToItem, which snaps the target to the very top of the
-    // viewport and looked like a full-page jump (and could leave the row behind the dock).
     fun ensureScrolledIntoView(targetIndex: Int) {
         val info = activeGridState.layoutInfo
 
-        // While a layout pass has not happened yet, nothing to compute.
         if (info.visibleItemsInfo.isEmpty()) return
 
-        // The search bar floats over the top of the grid, so keep the highlighted row clear of it.
         val searchBarOverlayPx = barHeightPx + with(density) { LargestPadding.toPx() }.toInt()
         val topEdge = info.viewportStartOffset + searchBarOverlayPx
-        // The dock floats over the bottom of the grid, so keep the highlighted row clear of it.
         val dockOverlayPx = if (isDockHiddenInDrawer) 0 else with(density) { drawerBottomPadding.toPx() }.toInt()
         val bottomEdge = info.viewportEndOffset - dockOverlayPx
 
@@ -649,8 +585,6 @@ fun AppDrawer(
                 else -> 0f
             }
         } else {
-            // Off screen: step by exactly the distance to the nearest visible item of the same
-            // column, so we move by whole rows rather than jumping the target to the top.
             val first = info.visibleItemsInfo.first()
             val last = info.visibleItemsInfo.last()
             val targetAbove = targetIndex < first.index
@@ -670,8 +604,6 @@ fun AppDrawer(
         }
     }
 
-    // Moves the highlight to the app at [index] in [navItems], focuses that cell (so the Android
-    // focus system agrees with the highlight) and scrolls it into view with a minimal step.
     fun moveFocusTo(index: Int) {
         val items = navItems()
         if (items.isEmpty()) return
@@ -681,22 +613,12 @@ fun AppDrawer(
         ensureScrolledIntoView(gridIndexOf(clamped))
     }
 
-    // Explicit index-based navigation. We drive the highlight ourselves rather than relying on
-    // Compose's arrow traversal (a lazy grid eats arrow keys for scrolling, so it never moved the
-    // highlight). This reacts to every key that reaches the app: a controller's D-pad, MindControl's
-    // forwarded arrows and injected keys. Each cell still reports focus so accessibility focus search
-    // stays in sync.
     fun handleDrawerNavKey(event: KeyEvent): Boolean {
         val action = keyEventToNavAction(event) ?: return false
         return when (action) {
             DrawerNavAction.Select -> {
-                // Space also maps to Select, but while a query is being typed it is a literal
-                // character for the text field, not a confirmation - let it through.
                 if (isSearchFocused && !event.isConfirmKey()) return false
 
-                // Enter first acts on the query itself, in every search category. submitSearch()
-                // only declines for an ambiguous app query, where we fall through to opening the
-                // highlighted app.
                 if (event.isConfirmKey() && submitSearch()) return true
 
                 val app = navItems().getOrNull(focusedAppIndex) ?: return false
@@ -717,14 +639,6 @@ fun AppDrawer(
             }
 
             DrawerNavAction.Up -> {
-                // Up climbs out of the app list in stages:
-                //  1. while there is a row above, keep moving the highlight up;
-                //  2. at the top row, move focus into the search bar;
-                //  3. pressing Up again (with the search bar focused) closes the drawer.
-                //
-                // Escalation (steps 2 and 3) only happens on the initial press, never on key
-                // auto-repeat: holding Up would otherwise blow straight through the search bar and
-                // close the drawer in one gesture.
                 val isRepeat = event.nativeKeyEvent.repeatCount > 0
                 when {
                     isSearchFocused -> {
@@ -732,8 +646,6 @@ fun AppDrawer(
                     }
 
                     focusedAppIndex < navColumns -> {
-                        // First row (or nothing focused): hand focus to the search bar so typing
-                        // searches instead of moving the highlight.
                         if (!isRepeat) {
                             focusRequester.requestFocus()
                             isSearchActiveInternal = true
@@ -755,8 +667,6 @@ fun AppDrawer(
             }
 
             DrawerNavAction.Down -> {
-                // Coming back down from the search bar should return to the app highlight rather
-                // than scroll the (empty) results list.
                 if (isSearchFocused) {
                     if (filteredApps.isEmpty()) {
                         focusManager.clearFocus()
@@ -796,21 +706,11 @@ fun AppDrawer(
         }
     }
 
-    // Route hardware keys from the Activity to this drawer while it is visible, so arrows, D-pad
-    // and MindControl's forwarded keys all reach the same handler no matter what holds focus.
     DisposableEffect(keyDispatcher) {
         keyDispatcher.handler = { event -> handleDrawerNavKey(event) }
         onDispose { keyDispatcher.handler = null }
     }
 
-    // Focus the first app when the drawer opens (unless the search field should take the keyboard),
-    // so a D-pad / controller / arrow key works straight away. Android's focus system then moves
-    // the highlight between cells on its own.
-    //
-    // Only do this when the user is actually navigating with a hardware / HID device: a purely
-    // touch user should never see a focus highlight on the first app they never asked for. If the
-    // user later picks up a D-pad while the drawer is open, handleDrawerNavKey focuses on the next
-    // key press anyway.
     LaunchedEffect(isVisible, shouldOpenKeyboard, isSearchUIActive) {
         if (!isVisible) return@LaunchedEffect
         if (!HardwareInputState.isHardwareNavigationActive) return@LaunchedEffect
@@ -824,7 +724,6 @@ fun AppDrawer(
         }
     }
 
-    // Keep the highlight valid when the app list shrinks (e.g. filtering as the user types).
     LaunchedEffect(filteredApps.size, searchQuery) {
         if (focusedAppIndex > navItems().lastIndex) {
             focusedAppIndex = navItems().lastIndex.coerceAtLeast(0)
@@ -849,8 +748,6 @@ fun AppDrawer(
         viewModel.unhideApp(packageName)
     }
 
-    // Launch-mode entries shared by both app context menus: split screen on every version,
-    // bubble only on Android 17 (API 37) and only once the launcher is able to request one.
     val splitScreenLabel = stringResource(R.string.split_screen)
     val uninstallLabel = stringResource(R.string.uninstall)
     val appInfoLabel = stringResource(R.string.app_info)
@@ -1283,7 +1180,7 @@ fun AppDrawer(
                                 top = contentTopPadding, bottom = drawerBottomPadding
                             ),
                             verticalArrangement = Arrangement.spacedBy(if (showLabels) ExtraLargerSpacer else LargestSpacer),
-                            horizontalArrangement = Arrangement.spacedBy(LargestSpacer)
+                            horizontalArrangement = Arrangement.spacedBy(MediumSpacer)
                         ) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 Box {
@@ -1324,7 +1221,8 @@ onLongPressCancelled = { appMenuInfo = null },
                                                                     showLabels = showLabels,
                                                                     // The recent row is a non-navigable shortcut strip: its apps are also
                                                                     // in the grid below, so only that copy carries the highlight.
-                                                                    isFocused = false
+                                                                    isFocused = false,
+                                                                    iconSizeScale = iconSizeScale
                                                                 )
                                                             }
                                                         }
@@ -1379,7 +1277,8 @@ onLongPressCancelled = { appMenuInfo = null },
                                             ensureScrolledIntoView(gridIndexOf(index))
                                         }
                                     },
-                                    onKeyEvent = { event -> handleDrawerNavKey(event) }
+                                    onKeyEvent = { event -> handleDrawerNavKey(event) },
+                                    iconSizeScale = iconSizeScale
                                 )
                             }
 
@@ -1456,7 +1355,8 @@ onLongPressCancelled = { appMenuInfo = null },
 onLongPressCancelled = { appMenuInfo = null },
                                                                         iconShape = iconShape,
                                                                         showShadow = showShadow,
-                                                                        showLabels = showLabels
+                                                                        showLabels = showLabels,
+                                                                        iconSizeScale = iconSizeScale
                                                                     )
                                                                 }
                                                             }

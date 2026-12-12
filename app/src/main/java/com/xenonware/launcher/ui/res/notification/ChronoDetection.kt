@@ -39,8 +39,6 @@ object ChronoDetector {
 
     private const val TAG = "XenonChrono"
 
-    // Verbose per-notification logging. Keep off: the probe logs every TextView it finds,
-    // and string-building those logs on every pass is itself measurable work.
     private const val DEBUG = false
 
     private const val KEY_METRICS = "android.metrics"

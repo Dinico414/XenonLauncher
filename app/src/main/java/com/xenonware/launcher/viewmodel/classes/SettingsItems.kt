@@ -34,7 +34,6 @@ import com.xenon.mylibrary.res.SettingsGoogleTile
 import com.xenon.mylibrary.res.SettingsSwitchMenuTile
 import com.xenon.mylibrary.res.SettingsSwitchTile
 import com.xenon.mylibrary.res.SettingsTile
-import com.xenon.mylibrary.theme.LayoutType
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenon.mylibrary.values.ExtraLargeSpacing
 import com.xenon.mylibrary.values.ExtraLargerCornerRadius
@@ -56,7 +55,6 @@ fun SettingsItems(
     coverThemeEnabled: Boolean,
     currentLanguage: String,
     appVersion: String,
-    layoutType: LayoutType = LayoutType.COMPACT,
     innerGroupRadius: Dp = SmallCornerRadius,
     outerGroupRadius: Dp = ExtraLargerCornerRadius,
     innerGroupSpacing: Dp = SmallerSpacer,

@@ -75,6 +75,7 @@ import com.xenonware.launcher.util.loadIconFromPack
 import com.xenonware.launcher.util.matches
 import com.xenonware.launcher.util.matchesSearch
 import com.xenonware.launcher.util.normalizeIcon
+import com.xenonware.launcher.util.quantizeAppIconSizeScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -217,6 +218,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         when (key) {
             "is_grid_layout" -> _isGridLayout.value = prefManager.isGridLayout
             "app_drawer_grid_size" -> _appDrawerGridSize.value = AppDrawerGridSize.fromId(prefManager.appDrawerGridSize)
+            "app_icon_size_scale" -> _appIconSizeScale.value = prefManager.appIconSizeScale
             "notification_badge_type" -> _notificationBadgeType.value = prefManager.notificationBadgeType
             "open_keyboard" -> _openKeyboard.value = prefManager.openKeyboard
             "open_keyboard_portrait_only" -> _openKeyboardPortraitOnly.value = prefManager.openKeyboardPortraitOnly
@@ -347,6 +349,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _appDrawerGridSize = MutableStateFlow(AppDrawerGridSize.fromId(prefManager.appDrawerGridSize))
     val appDrawerGridSize: StateFlow<AppDrawerGridSize> = _appDrawerGridSize
 
+    private val _appIconSizeScale = MutableStateFlow(prefManager.appIconSizeScale)
+    val appIconSizeScale: StateFlow<Float> = _appIconSizeScale
+
     private val _notificationBadgeType = MutableStateFlow(prefManager.notificationBadgeType)
     val notificationBadgeType: StateFlow<Int> = _notificationBadgeType
 
@@ -444,11 +449,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _infiniteScroll = MutableStateFlow(prefManager.infiniteScroll)
     val infiniteScroll: StateFlow<Boolean> = _infiniteScroll
-
-    fun setInfiniteScroll(enabled: Boolean) {
-        prefManager.infiniteScroll = enabled
-        _infiniteScroll.value = enabled
-    }
 
     private val _dockSizeScale = MutableStateFlow(prefManager.dockSizeScale)
     val dockSizeScale: StateFlow<Float> = _dockSizeScale
@@ -1352,7 +1352,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 if (!seenKeys.add(key)) return@mapNotNull null
 
                 val override = overrides[key] ?: overrides[pkgName]
-                val stamp = "${versions[pkgName] ?: 0L}|$settingsStamp|${override?.toString()?.hashCode() ?: 0}"
+                val stamp = "${versions[pkgName] ?: 0L}|$settingsStamp|${override?.toString().hashCode()}"
 
                 val cached = appMemCache[key]
                 if (cached != null && cached.stamp == stamp) return@mapNotNull cached.info
@@ -1619,6 +1619,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setAppDrawerGridSize(size: AppDrawerGridSize) {
         _appDrawerGridSize.value = size
         prefManager.appDrawerGridSize = size.id
+    }
+
+    /** Sets the drawer icon size, snapped to a slider step so the stored value and thumb agree. */
+    fun setAppIconSizeScale(scale: Float) {
+        val snapped = quantizeAppIconSizeScale(scale)
+        prefManager.appIconSizeScale = snapped
+        _appIconSizeScale.value = snapped
     }
 
     fun setOpenKeyboard(enabled: Boolean) {
@@ -2099,9 +2106,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun CalendarEvent.isRelevant(bounds: DayBounds, tz: TimeZone): Boolean {
         val start = localStart(tz)
         val end = localEnd(tz)
-        if (start > bounds.endOfTomorrow) return false
-
-        return if (isAllDay) {
+        return start <= bounds.endOfTomorrow && if (isAllDay) {
             end > bounds.startOfToday
         } else {
             end > bounds.now
@@ -2437,12 +2442,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
         val syncedAccounts = mutableSetOf<Pair<String, String>>()
-        for (cal in calendars) {
+        for ((id, _, _, accName, _, _, accountType) in calendars) {
             try {
-                val accName = cal.accountName
-                val accType = cal.accountType.ifEmpty { "com.google" }
+                val accType = accountType.ifEmpty { "com.google" }
 
-                val uri = ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, cal.id.toLong())
+                val uri = ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, id.toLong())
                 val syncAdapterUri = uri.buildUpon()
                     .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
                     .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, accName)
@@ -2460,7 +2464,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     syncedAccounts.add(accName to accType)
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Could not update sync flags for calendar ${cal.id}", e)
+                Log.e(TAG, "Could not update sync flags for calendar $id", e)
             }
         }
         for ((accountName, accountType) in syncedAccounts) {
@@ -2512,41 +2516,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         loadCalendarEvents()
     }
 
-    fun toggleCalendarVisibility(calendarId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val context = getApplication<Application>()
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
-                return@launch
-            }
-
-            var available = _availableCalendars.value
-            if (available.isEmpty()) {
-                available = fetchAvailableCalendars(context)
-                _availableCalendars.value = available
-            }
-
-            val allAvailable = available.map { it.id }
-            val current = _visibleCalendars.value.toMutableList()
-
-            val new = if (current.isEmpty()) {
-                allAvailable.toMutableList().apply { remove(calendarId) }
-            } else if (current.contains("__NONE__")) {
-                mutableListOf(calendarId)
-            } else {
-                if (current.contains(calendarId)) {
-                    current.remove(calendarId)
-                    if (current.isEmpty()) mutableListOf("__NONE__") else current
-                } else {
-                    current.add(calendarId)
-                    if (current.size >= allAvailable.size) mutableListOf() else current
-                }
-            }
-            withContext(Dispatchers.Main) {
-                setVisibleCalendars(new)
-            }
-        }
-    }
-
     // ---------------------------------------------------------------------------------
     // Notification app filter
     // ---------------------------------------------------------------------------------
@@ -2558,29 +2527,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setVisibleNotificationApps(apps: List<String>) {
         prefManager.visibleNotificationApps = apps
         _visibleNotificationApps.value = apps
-    }
-
-    fun toggleNotificationAppVisibility(packageName: String) {
-        val current = _visibleNotificationApps.value.toMutableList()
-        val allAvailable = _apps.value.map { it.packageName }
-
-        val new = if (current.isEmpty()) {
-            // "Select All" is active, so we unselect the one clicked
-            allAvailable.toMutableList().apply { remove(packageName) }
-        } else if (current.contains("__NONE__")) {
-            // "Clear All" is active, so we select the one clicked
-            mutableListOf(packageName)
-        } else {
-            // Specific selection active
-            if (current.contains(packageName)) {
-                current.remove(packageName)
-                if (current.isEmpty()) mutableListOf("__NONE__") else current
-            } else {
-                current.add(packageName)
-                if (current.size >= allAvailable.size) mutableListOf() else current
-            }
-        }
-        setVisibleNotificationApps(new)
     }
 
     private fun saveWidgets() {

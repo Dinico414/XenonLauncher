@@ -20,7 +20,6 @@ import com.xenonware.launcher.PermissionActivity
 import com.xenonware.launcher.R
 import com.xenonware.launcher.data.SharedPreferenceManager
 import com.xenonware.launcher.media.MediaControllerManager
-import com.xenonware.launcher.notification.NotificationManager
 import com.xenonware.launcher.notification.XenonNotificationService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -124,7 +123,7 @@ class DevSettingsViewModel(application: Application) : AndroidViewModel(applicat
             SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
         }
         
-        val subject = "Crashlog XenonLauncher - $dateTime"
+        val subject = "Crash log XenonLauncher - $dateTime"
         val body = if (hasLog && log != context.getString(R.string.no_crash_log_found)) log else "No crash log found."
 
         // Encode parameters into the URI - this is the most reliable way to fill subject and body in Gmail/Outlook
@@ -168,13 +167,10 @@ class DevSettingsViewModel(application: Application) : AndroidViewModel(applicat
         val active = service?.safeActiveNotifications
         if (active.isNullOrEmpty()) return "No active notifications found in XenonNotificationService."
 
-        val processed = NotificationManager.notifications.value
-
         val sb = StringBuilder()
         sb.append("--- NOTIFICATION DUMP (${active.size} items) ---\n")
         
         active.forEachIndexed { index, sbn ->
-            val launcherNotif = processed.find { it.key == sbn.key }
             sb.append("\n[$index] Package: ${sbn.packageName}\n")
             sb.append("Key: ${sbn.key}\n")
             sb.append("ID: ${sbn.id}, Tag: ${sbn.tag}\n")

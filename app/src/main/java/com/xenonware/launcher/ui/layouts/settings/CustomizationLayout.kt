@@ -1,7 +1,5 @@
 package com.xenonware.launcher.ui.layouts.settings
 
-import android.content.ComponentName
-import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -281,13 +279,7 @@ fun CustomizationLayout(
                         viewModel.setFabAction(showFabConfigMode, action, value)
                         viewModel.setShowFabConfig(FabConfigMode.NONE)
                     },
-                    onPickShortcut = { item ->
-                        val intent = Intent(Intent.ACTION_CREATE_SHORTCUT).apply {
-                            component = ComponentName(
-                                item.shortcutInfo!!.activityInfo.packageName,
-                                item.shortcutInfo.activityInfo.name
-                            )
-                        }
+                    onPickShortcut = {
                         // If shortcut launcher needed, or handled
                     }
                 )

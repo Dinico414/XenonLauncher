@@ -101,8 +101,8 @@ import com.xenon.mylibrary.values.SmallestStroke
 import com.xenonware.launcher.R
 import com.xenonware.launcher.media.MediaState
 import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
-import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.ColorUtils
+import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.openMediaApp
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
@@ -126,7 +126,6 @@ fun MediaSection(
     val backgroundColor = theme.background.copy(alpha = buttonAlpha)
     val contentColor = theme.content
 
-    // Always have the border at 0.5 alpha when media is present, hide it if not.
     val borderAlpha = if (mediaState.packageName != null) 0.5f else 0.15f
 
     Surface(

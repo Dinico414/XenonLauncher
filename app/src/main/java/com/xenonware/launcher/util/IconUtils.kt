@@ -124,7 +124,7 @@ fun generateCustomIcon(
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         borderPaint.style = Paint.Style.STROKE
         borderPaint.color = override.borderColor
-        borderPaint.strokeWidth = override.borderWidth * (size / 100f) * 2f // multiply by 2 because stroke is centered
+        borderPaint.strokeWidth = override.borderWidth * (size / 100f) * 2f
         resultCanvas.drawPath(path, borderPaint)
     }
 
@@ -134,10 +134,6 @@ fun generateCustomIcon(
 fun loadIconFromPack(context: Context, packageName: String, resourceName: String): Drawable? {
     return try {
         val res = context.packageManager.getResourcesForApplication(packageName)
-        // The icon pack is a separate app, so its R class is not on our classpath: a drawable can
-        // only be resolved by name via getIdentifier. There is no R.foo.bar alternative for a
-        // foreign package, which is why DiscouragedApi is suppressed on just this call. The
-        // drawable load itself uses the non-deprecated ResourcesCompat.
         @Suppress("DiscouragedApi")
         val id = res.getIdentifier(resourceName, "drawable", packageName)
         if (id != 0) ResourcesCompat.getDrawable(res, id, null) else null
@@ -151,8 +147,6 @@ fun getAllIconPackIcons(context: Context, packageName: String): List<String> {
     try {
         val res = context.packageManager.getResourcesForApplication(packageName)
 
-        // Try drawable.xml first (standard for pickers), then appfilter.xml. Both are foreign
-        // resources looked up by name, so getIdentifier is the only option (no R class here).
         @Suppress("DiscouragedApi")
         val resourceId = res.getIdentifier("drawable", "xml", packageName).takeIf { it != 0 }
             ?: res.getIdentifier("appfilter", "xml", packageName)

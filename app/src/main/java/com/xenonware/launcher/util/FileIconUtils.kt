@@ -116,7 +116,7 @@ fun getFileTypeInfo(mimeType: String, fileName: String): FileTypeInfo {
         name.matches(".*\\.(kml|kmz|geojson|gpx)$".toRegex()) || name.contains("mymap") ->
             FileTypeInfo(Icons.Rounded.Map, Color(0xFF00897B))
 
-        // Contact Cards (.vcf, contactcards)
+        // Contact Cards (.vcf, contact cards)
         m.contains("vcard") || name.matches(".*\\.(vcf|contact|contacts)$".toRegex()) ->
             FileTypeInfo(Icons.Rounded.ContactPage, Color(0xFF7CB342))
 

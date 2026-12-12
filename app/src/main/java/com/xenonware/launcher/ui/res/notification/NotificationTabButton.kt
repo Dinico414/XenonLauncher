@@ -72,13 +72,14 @@ import com.xenon.mylibrary.values.MediumSmallSpacer
 import com.xenon.mylibrary.values.SmallCornerRadius
 import com.xenon.mylibrary.values.SmallIconSize
 import com.xenonware.launcher.model.AppInfo
-import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.ColorUtils
+import com.xenonware.launcher.util.mainFontFamily
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
 fun NotificationTabButton(
+    modifier: Modifier = Modifier,
     app: AppInfo?,
     notificationIcon: Drawable? = null,
     notificationIconBitmap: ImageBitmap? = null,
@@ -92,7 +93,6 @@ fun NotificationTabButton(
     isOverDelete: (Rect) -> Boolean = { false },
     onDragStateChanged: (Boolean) -> Unit = {},
     iconKey: String? = null,
-    modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current

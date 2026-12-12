@@ -38,7 +38,6 @@ class AudioSpectrumAnalyzer(val bandCount: Int = 48) {
     @Volatile private var lastSignalAt = 0L
     private var visualizer: Visualizer? = null
 
-    /** start() is called from a 1 s poll loop: don't hammer a device that can't create a Visualizer. */
     private var lastStartFailureAt = 0L
 
     private val peaks = FloatArray(bandCount) { MIN_PEAK }
@@ -51,7 +50,6 @@ class AudioSpectrumAnalyzer(val bandCount: Int = 48) {
 
     val isRunning: Boolean get() = visualizer != null
 
-    /** Center frequency of band [i] in Hz (valid once started). */
     fun bandCenterHz(i: Int): Float = bandCenters[i]
 
     fun hasFreshSignal(): Boolean =

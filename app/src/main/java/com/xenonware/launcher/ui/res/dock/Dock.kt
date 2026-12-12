@@ -156,7 +156,7 @@ internal val LocalDockSizeScale = compositionLocalOf { 1f }
 
 private class ScaledDockDensity(
     base: Density,
-    private val scale: Float,
+    scale: Float,
 ) : Density {
     override val density: Float = base.density * scale
     override val fontScale: Float = base.fontScale * scale
@@ -432,7 +432,6 @@ fun DockPill(
                         onPinApp = onPinApp,
                         onReorderApp = onReorderApp,
                         onUnpinApp = onUnpinApp,
-                        isAppDrawerVisible = isAppDrawerVisible,
                         modifier = Modifier
                             .then(if (currentPage == DockPage.Apps) Modifier.weight(1f) else Modifier)
                             .animateContentSize()

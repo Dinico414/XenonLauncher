@@ -7,17 +7,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.os.Trace
 import android.util.Log
-import com.xenonware.launcher.util.JankWatchdog.SAMPLE_MS
-import com.xenonware.launcher.util.JankWatchdog.STALL_THRESHOLD_MS
-import com.xenonware.launcher.util.PerfLog.init
 import kotlin.concurrent.thread
 
-/**
- * Debug-only performance logging. Everything here is a no-op unless the app is debuggable
- * (or forced on) and [init] has been called.
- *
- * Logcat filter:  tag~:Xenon|Choreographer
- */
 object PerfLog {
     const val TAG = "XenonPerf"
 
@@ -25,26 +16,15 @@ object PerfLog {
     var enabled = false
         private set
 
-    /**
-     * Call once, e.g. at the top of MainActivity.onCreate.
-     * Pass force = true to enable it in a release build as well (remove before shipping).
-     */
     fun init(context: Context, watchdog: Boolean = true, force: Boolean = false) {
         val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         enabled = debuggable || force
-        // Logged even when disabled, so you can tell whether init ran at all.
         Log.w(TAG, "PerfLog.init: debuggable=$debuggable force=$force -> enabled=$enabled, watchdog=$watchdog")
         if (enabled && watchdog) JankWatchdog.start()
     }
 
-    /**
-     * Times [block]. Logs when it takes at least [thresholdMs], and also emits a trace
-     * section so the block shows up by name in an Android Studio System Trace.
-     */
     inline fun <T> measure(tag: String, thresholdMs: Long = 4L, block: () -> T): T {
         if (!enabled) return block()
-        // Everything that could throw happens before beginSection, so the section is
-        // always closed by the finally block below.
         val sectionName = tag.take(127)
         val start = SystemClock.elapsedRealtimeNanos()
         Trace.beginSection(sectionName)
@@ -61,31 +41,14 @@ object PerfLog {
 
     private val pageNames = arrayOf("media", "home", "widget")
 
-    /** Name of a pager page by its real (non-repeat) index. */
     fun pageName(realIndex: Int): String = pageNames[realIndex.mod(pageNames.size)]
 
-    /**
-     * Records which page the pager has landed on. Useful on its own, but mainly it labels the
-     * swings logged by [swing] so a slow transition can be tied to the pair of pages involved.
-     */
     fun pageSettled(realIndex: Int) {
         if (!enabled) return
         settledPage = realIndex.mod(pageNames.size)
         Log.d(TAG, "settled on '${pageName(settledPage)}'")
     }
 
-    /**
-     * Logs a completed pager swing together with its cost.
-     *
-     * The generic watchdog can only say that the main thread stalled; it cannot say which
-     * transition the stall belonged to. Because the looping pager repeats the same three screens,
-     * the interesting cases (widget <-> media, which only exist across the wrap) are invisible in a
-     * plain stack sample, so the pair of pages is logged next to the timing.
-     *
-     * [frameCount] is the number of root relayouts observed during the swing: a count far above the
-     * frame budget means the pages were being re-measured repeatedly, which is the usual cause of a
-     * heavy crossing. A high [maxFrameMs] points at a single pathological pass instead.
-     */
     fun swing(
         fromReal: Int,
         toReal: Int,
@@ -107,14 +70,6 @@ object PerfLog {
     private var settledPage: Int = 1
 }
 
-/**
- * A sampling profiler for main-thread stalls.
- *
- * The main thread bumps a timestamp every frame. A background thread checks it every
- * [SAMPLE_MS]; while the timestamp is older than [STALL_THRESHOLD_MS], it captures the main
- * thread's stack. When the stall ends, it logs which of your methods were on the stack most
- * often, which framework calls were innermost, and the most common full stack.
- */
 object JankWatchdog {
     private const val TAG = "XenonJank"
     private const val TICK_MS = 16L

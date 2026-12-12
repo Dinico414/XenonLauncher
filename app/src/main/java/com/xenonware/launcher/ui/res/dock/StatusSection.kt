@@ -117,6 +117,7 @@ private val AnnouncementDuration = 1000.milliseconds
 
 @Composable
 fun StatusSection(
+    modifier: Modifier = Modifier,
     isExpanded: Boolean,
     onExpand: () -> Unit,
     notificationCount: Int,
@@ -131,7 +132,6 @@ fun StatusSection(
     onTimeClick: () -> Unit,
     onDateClick: () -> Unit,
     onWeatherClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val buttonAlpha = dockButtonAlpha()
@@ -471,28 +471,23 @@ fun StatusSection(
             ) { targetExpanded ->
                 if (targetExpanded) {
                     Glancly(
-                        currentTime,
-                        currentDate,
-                        weatherTemp,
-                        weatherCondition,
-                        notificationCount,
+                        modifier = Modifier.fillMaxWidth(),
+                        time = currentTime,
+                        date = currentDate,
+                        temperature = weatherTemp,
+                        condition = weatherCondition,
+                        notificationCount = notificationCount,
                         calendarEventCount = calendarEventCount,
                         onTimeClick = onTimeClick,
                         onDateClick = onDateClick,
                         onWeatherClick = onWeatherClick,
                         pillInteractionSource = pillInteractionSource,
-                        // Bound the row to the pill: animateContentSize measures its children
-                        // with unbounded width mid-animation, which let the weather row and
-                        // counters define the width and pushed the clock/date off-screen.
-                        modifier = Modifier.fillMaxWidth()
                     )
                 } else {
                     Box(contentAlignment = Alignment.Center) {
                         AnimatedContent(
                             targetState = when {
                                 showBell -> StatusViewState.Bell
-                                // A PC connection is a data link first; the bolt would only
-                                // repeat what the blue ripples already say
                                 showUsb -> StatusViewState.Usb
                                 showFlash && !isDataTransfer -> StatusViewState.Flash
                                 settledCharging -> StatusViewState.Battery
@@ -620,10 +615,10 @@ private fun BatteryLabel(
 
 @Composable
 fun StatusCounters(
+    modifier: Modifier = Modifier,
     notificationCount: Int,
     calendarEventCount: Int,
     weatherIcon: Int? = null,
-    modifier: Modifier = Modifier,
     calendarColor: Color = colorScheme.tertiary,
     calendarTextColor: Color = Color.Black
 ) {

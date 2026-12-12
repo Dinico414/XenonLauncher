@@ -42,6 +42,7 @@ import com.xenonware.launcher.model.WidgetPickerItemData
 import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.util.AccessibilityUtils
 import com.xenonware.launcher.util.ClockFont
+import com.xenonware.launcher.util.quantizeAppIconSizeScale
 import com.xenonware.launcher.util.quantizeClockSizeScale
 import com.xenonware.launcher.util.quantizeDockMaxWidth
 import com.xenonware.launcher.util.quantizeDockSizeScale
@@ -108,6 +109,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val _isGridLayout = MutableStateFlow(sharedPreferenceManager.isGridLayout)
     val isGridLayout: StateFlow<Boolean> = _isGridLayout.asStateFlow()
+
+    private val _appIconSizeScale = MutableStateFlow(sharedPreferenceManager.appIconSizeScale)
+    val appIconSizeScale: StateFlow<Float> = _appIconSizeScale.asStateFlow()
 
     private val _openKeyboard = MutableStateFlow(sharedPreferenceManager.openKeyboard)
     val openKeyboard: StateFlow<Boolean> = _openKeyboard.asStateFlow()
@@ -338,7 +342,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val hideAtAGlance: StateFlow<Boolean> = _hideAtAGlance.asStateFlow()
 
     private val _pinEventList = MutableStateFlow(sharedPreferenceManager.pinEventList)
-    val pinEventList: StateFlow<Boolean> = _pinEventList.asStateFlow()
 
     private val _infiniteScroll = MutableStateFlow(sharedPreferenceManager.infiniteScroll)
     val infiniteScroll: StateFlow<Boolean> = _infiniteScroll.asStateFlow()
@@ -374,7 +377,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val hideActionButton: StateFlow<Boolean> = _hideActionButton.asStateFlow()
 
     private val _moveWebSearch = MutableStateFlow(sharedPreferenceManager.moveWebSearch)
-    val moveWebSearch: StateFlow<Boolean> = _moveWebSearch.asStateFlow()
 
     private val _showMuteNotifications = MutableStateFlow(sharedPreferenceManager.showMuteNotifications)
     val showMuteNotifications: StateFlow<Boolean> = _showMuteNotifications.asStateFlow()
@@ -389,7 +391,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val notificationDeleteSinglePress: StateFlow<Boolean> = _notificationDeleteSinglePress.asStateFlow()
 
     private val _notificationImageSizeFactor = MutableStateFlow(sharedPreferenceManager.notificationImageSizeFactor)
-    val notificationImageSizeFactor: StateFlow<Float> = _notificationImageSizeFactor.asStateFlow()
 
     private val _notificationIndicatorType = MutableStateFlow(sharedPreferenceManager.notificationIndicatorType)
     val notificationIndicatorType: StateFlow<Int> = _notificationIndicatorType.asStateFlow()
@@ -418,11 +419,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setAppMenuOrder(order: List<String>) {
         sharedPreferenceManager.appMenuOrder = order
         _appMenuOrder.value = order
-    }
-
-    fun resetAppMenuOrder() {
-        val default = AppMenuItem.DEFAULT_ORDER.map { it.id }
-        setAppMenuOrder(default)
     }
 
     private val _showFontConfigDialog = MutableStateFlow(false)
@@ -534,6 +530,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             "dock_safedraw_ime" -> _dockSafeDrawIme.value = sharedPreferenceManager.dockSafeDrawIme
             "dock_safedraw_ime_portrait_only" -> _dockSafeDrawImePortraitOnly.value = sharedPreferenceManager.dockSafeDrawImePortraitOnly
             "dock_safedraw_ime_hardware_keyboard_only" -> _dockSafeDrawImeHardwareKeyboardOnly.value = sharedPreferenceManager.dockSafeDrawImeHardwareKeyboardOnly
+            "app_icon_size_scale" -> _appIconSizeScale.value = sharedPreferenceManager.appIconSizeScale
             "drawer_icon_shape" -> _drawerIconShape.value = IconShape.valueOf(sharedPreferenceManager.drawerIconShape)
             "drawer_icon_shadow" -> _drawerIconShadow.value = sharedPreferenceManager.drawerIconShadow
             "global_icon_pack" -> _globalIconPack.value = sharedPreferenceManager.globalIconPack
@@ -665,11 +662,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _blackedOutModeEnabled.value = enabled
     }
 
-    fun setExperimentalOptionsEnabled(enabled: Boolean) {
-        sharedPreferenceManager.experimentalOptionsEnabled = enabled
-        _experimentalOptionsEnabled.value = enabled
-    }
-
     fun setExperimentalWidgetAdjustmentsEnabled(enabled: Boolean) {
         sharedPreferenceManager.experimentalWidgetAdjustmentsEnabled = enabled
         _experimentalWidgetAdjustmentsEnabled.value = enabled
@@ -705,25 +697,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _appLabelsEnabled.value = enabled
     }
 
+    /** Sets the drawer icon size, snapped to a slider step so the stored value and thumb agree. */
+    fun setAppIconSizeScale(scale: Float) {
+        val snapped = quantizeAppIconSizeScale(scale)
+        sharedPreferenceManager.appIconSizeScale = snapped
+        _appIconSizeScale.value = snapped
+    }
+
     fun setShowHiddenAppsInSearch(enabled: Boolean) {
         sharedPreferenceManager.showHiddenAppsInSearch = enabled
         _showHiddenAppsInSearch.value = enabled
-    }
-
-    fun unhideApp(packageName: String) {
-        val hidden = sharedPreferenceManager.hiddenApps.toMutableList()
-        hidden.remove(packageName)
-        sharedPreferenceManager.hiddenApps = hidden
-        _hiddenApps.value = hidden
-    }
-
-    fun hideApp(packageName: String) {
-        val hidden = sharedPreferenceManager.hiddenApps.toMutableList()
-        if (!hidden.contains(packageName)) {
-            hidden.add(packageName)
-            sharedPreferenceManager.hiddenApps = hidden
-            _hiddenApps.value = hidden
-        }
     }
 
     fun setHiddenApps(apps: List<String>) {
@@ -776,29 +759,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _hideAtAGlance.value = enabled
     }
 
-    fun setPinEventList(enabled: Boolean) {
-        sharedPreferenceManager.pinEventList = enabled
-        _pinEventList.value = enabled
-    }
-
     fun setInfiniteScroll(enabled: Boolean) {
         sharedPreferenceManager.infiniteScroll = enabled
         _infiniteScroll.value = enabled
     }
-
-    /**
-     * Sets the dock size. The value is snapped to a 10% step, so the stored scale and the slider
-     * thumb always agree.
-     */
+    
     fun setDockSizeScale(scale: Float) {
         val snapped = quantizeDockSizeScale(scale)
         sharedPreferenceManager.dockSizeScale = snapped
         _dockSizeScale.value = snapped
     }
-
-    /**
-     * Sets the widest the dock may grow, in dp. The value is snapped to the slider's 20dp step.
-     */
+    
     fun setDockMaxWidth(width: Int) {
         val snapped = quantizeDockMaxWidth(width)
         sharedPreferenceManager.dockMaxWidth = snapped
@@ -845,11 +816,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _hideActionButton.value = enabled
     }
 
-    fun setMoveWebSearch(enabled: Boolean) {
-        sharedPreferenceManager.moveWebSearch = enabled
-        _moveWebSearch.value = enabled
-    }
-
     fun setShowMuteNotifications(enabled: Boolean) {
         sharedPreferenceManager.showMuteNotifications = enabled
         _showMuteNotifications.value = enabled
@@ -868,11 +834,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setNotificationDeleteSinglePress(enabled: Boolean) {
         sharedPreferenceManager.notificationDeleteSinglePress = enabled
         _notificationDeleteSinglePress.value = enabled
-    }
-
-    fun setNotificationImageSizeFactor(factor: Float) {
-        sharedPreferenceManager.notificationImageSizeFactor = factor
-        _notificationImageSizeFactor.value = factor
     }
 
     fun setNotificationIndicatorType(type: Int) {
@@ -947,26 +908,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _visibleCalendars.value = calendars
     }
 
-    fun toggleCalendarVisibility(calendarId: String) {
-        val current = _visibleCalendars.value.toMutableList()
-        if (current.isEmpty()) {
-            // "Select all" mode. To toggle one off, we need to list all others.
-            // But usually this means start with empty (all) and add specific IDs.
-            current.add(calendarId)
-        } else if (current.contains("__NONE__")) {
-            current.clear()
-            current.add(calendarId)
-        } else {
-            if (current.contains(calendarId)) {
-                current.remove(calendarId)
-                if (current.isEmpty()) current.add("__NONE__")
-            } else {
-                current.add(calendarId)
-            }
-        }
-        setVisibleCalendars(current)
-    }
-
     fun setShowCalendarSelectionDialog(show: Boolean) {
         if (show) loadAvailableCalendars()
         _showCalendarSelectionDialog.value = show
@@ -983,18 +924,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setVisibleNotificationApps(apps: List<String>) {
         sharedPreferenceManager.visibleNotificationApps = apps
         _visibleNotificationApps.value = apps
-    }
-
-    fun toggleNotificationAppVisibility(packageName: String) {
-        val current = _visibleNotificationApps.value.toMutableList()
-        if (current.contains(packageName)) {
-            current.remove(packageName)
-            if (current.isEmpty()) current.add("__NONE__")
-        } else {
-            if (current.contains("__NONE__")) current.remove("__NONE__")
-            current.add(packageName)
-        }
-        setVisibleNotificationApps(current)
     }
 
     fun loadAvailableCalendars() {

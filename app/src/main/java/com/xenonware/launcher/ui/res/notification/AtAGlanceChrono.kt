@@ -55,12 +55,12 @@ fun rememberChronoTick(enabled: Boolean, phase: Long): State<Long> {
 
 @Composable
 fun ChronoCluster(
+    modifier: Modifier = Modifier,
     timers: List<LauncherNotification>,
     stopwatches: List<LauncherNotification>,
     nextAlarm: AlarmManager.AlarmClockInfo?,
     fontSize: TextUnit,
     isWallpaperDark: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
     val items = remember(timers, stopwatches) {
         (timers + stopwatches)

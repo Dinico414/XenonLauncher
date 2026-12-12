@@ -1356,10 +1356,6 @@ private fun sendContentIntent(
 ) {
     val intent = notification.contentIntent ?: return
 
-    // The background-activity start mode only exists from API 34, and asking for it is just an
-    // optimisation: without it the send still works, the activity may simply be started with
-    // fewer privileges. Launching through the option bundle on API 33 would be invoking a method
-    // that is not there.
     val options = if (Build.VERSION.SDK_INT >= 34) {
         @Suppress("DEPRECATION")
         ActivityOptions.makeBasic().apply {
@@ -1540,6 +1536,7 @@ private fun rememberWeatherLine(weatherState: WeatherState, mode: WeatherViewMod
 
 @Composable
 private fun WeatherBlock(
+    modifier: Modifier = Modifier,
     weatherState: WeatherState,
     mode: WeatherViewMode,
     isDay: Boolean,
@@ -1547,7 +1544,6 @@ private fun WeatherBlock(
     subtitleFontSize: TextUnit,
     baseColor: Color,
     trailingContent: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     val (conditionText, tempText) = rememberWeatherLine(weatherState, mode)
     val iconRes = getWeatherIcon(conditionText, currentIsDay = mode == WeatherViewMode.TODAY || isDay)

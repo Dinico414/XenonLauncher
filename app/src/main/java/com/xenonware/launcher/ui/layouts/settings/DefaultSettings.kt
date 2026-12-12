@@ -232,7 +232,6 @@ fun DefaultSettings(
                         coverThemeEnabled = coverThemeEnabled,
                         currentLanguage = currentLanguage,
                         appVersion = appVersion,
-                        layoutType = layoutType,
                         state = state,
                         onNavigateToDeveloperOptions = onNavigateToDeveloperOptions,
                         onSignInClick = onSignInClick,

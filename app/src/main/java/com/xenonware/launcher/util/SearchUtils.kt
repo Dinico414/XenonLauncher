@@ -23,10 +23,6 @@ fun AppInfo.matches(query: String): Boolean {
     val ignoredParts = setOf("com", "android", "google", "net", "org", "launcher", "apps")
     return packageParts.any { part -> 
         val normalizedPart = part.normalizeForSearch()
-        if (normalizedPart in ignoredParts && normalizedQuery != normalizedPart) {
-            false
-        } else {
-            normalizedPart.contains(normalizedQuery)
-        }
+        !(normalizedPart in ignoredParts && normalizedQuery != normalizedPart) && normalizedPart.contains(normalizedQuery)
     }
 }

@@ -95,8 +95,15 @@ import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.model.FabAction
 import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
+import com.xenonware.launcher.util.APP_ICON_SIZE_SLIDER_STEPS
 import com.xenonware.launcher.util.CLOCK_SIZE_SLIDER_STEPS
 import com.xenonware.launcher.util.ClockFont
+import com.xenonware.launcher.util.DEFAULT_APP_ICON_PERCENT
+import com.xenonware.launcher.util.MAX_APP_ICON_PERCENT
+import com.xenonware.launcher.util.MAX_APP_ICON_SIZE_SCALE
+import com.xenonware.launcher.util.MIN_APP_ICON_PERCENT
+import com.xenonware.launcher.util.MIN_APP_ICON_SIZE_SCALE
+import com.xenonware.launcher.util.appIconSizePercent
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.DEFAULT_DOCK_SIZE_PERCENT
 import com.xenonware.launcher.util.DOCK_MAX_WIDTH_SLIDER_STEPS
@@ -204,6 +211,7 @@ fun CustomizationItems(
     val globalIconPack by viewModel.globalIconPack.collectAsState()
     val badgeType by viewModel.notificationBadgeType.collectAsState()
     val appLabelsEnabled by viewModel.appLabelsEnabled.collectAsState()
+    val appIconSizeScale by viewModel.appIconSizeScale.collectAsState()
 
     val fabSingleTapAction by viewModel.fabSingleTapAction.collectAsState()
     val fabDoubleTapAction by viewModel.fabDoubleTapAction.collectAsState()
@@ -264,6 +272,119 @@ fun CustomizationItems(
                 subtitleColor = tileSubtitleColor,
                 mainContextFont = mainContextFont,
                 subContextFont = subContextFont
+            )
+            Spacer(Modifier.height(actualInnerGroupSpacing))
+            // Icon size slider. Placed right under the icon pack picker, since both size and
+            // appearance of the drawer icons belong together.
+            SettingsTileContext(
+                title = stringResource(string.app_icon_size),
+                subtitle = stringResource(string.app_icon_size_description),
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.ic_grid),
+                        null,
+                        tint = tileSubtitleColor
+                    )
+                },
+                showContext = true,
+                shape = tileShapeOverride ?: middleShape,
+                backgroundColor = tileBackgroundColor,
+                contentColor = tileContentColor,
+                subtitleColor = tileSubtitleColor,
+                mainContextFont = mainContextFont,
+                subContextFont = subContextFont,
+                enableRipple = false,
+                contextContent = {
+                    // Local to this tile: haptics should fire once per slider step, not per pixel.
+                    val haptic = LocalHapticFeedback.current
+                    DockSliderContainer(
+                        modifier = Modifier.padding(
+                            start = LargestPadding,
+                            end = LargestPadding,
+                            bottom = LargestPadding
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(SmallSpacer)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(string.app_icon_size),
+                                    color = tileSubtitleColor,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = mainContextFont
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                // Flag the stock value so the user can tell it apart from a deliberate pick.
+                                val isDefaultSize =
+                                    appIconSizePercent(appIconSizeScale) == DEFAULT_APP_ICON_PERCENT
+                                Text(
+                                    text = if (isDefaultSize) {
+                                        stringResource(
+                                            string.app_icon_size_value_default,
+                                            appIconSizePercent(appIconSizeScale)
+                                        )
+                                    } else {
+                                        stringResource(
+                                            string.app_icon_size_value,
+                                            appIconSizePercent(appIconSizeScale)
+                                        )
+                                    },
+                                    color = if (isDefaultSize) tileSubtitleColor else tileContentColor,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = mainContextFont,
+                                        fontWeight = if (isDefaultSize) FontWeight.Normal else FontWeight.Bold
+                                    )
+                                )
+                            }
+
+                            var lastIconSizeTick by remember {
+                                mutableIntStateOf(appIconSizePercent(appIconSizeScale))
+                            }
+                            @Suppress("DEPRECATION")
+                            Slider(
+                                value = appIconSizeScale,
+                                onValueChange = { raw ->
+                                    viewModel.setAppIconSizeScale(raw)
+                                    val percent = appIconSizePercent(raw)
+                                    if (percent != lastIconSizeTick) {
+                                        lastIconSizeTick = percent
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                valueRange = MIN_APP_ICON_SIZE_SCALE..MAX_APP_ICON_SIZE_SCALE,
+                                steps = APP_ICON_SIZE_SLIDER_STEPS,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            // The slider's own endpoints, so the available range is obvious.
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "$MIN_APP_ICON_PERCENT%",
+                                    color = tileSubtitleColor,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = subContextFont ?: mainContextFont
+                                    )
+                                )
+                                Text(
+                                    text = "$MAX_APP_ICON_PERCENT%",
+                                    color = tileSubtitleColor,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = subContextFont ?: mainContextFont
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
             )
             Spacer(Modifier.height(actualInnerGroupSpacing))
             // Icon Shape Selector
@@ -1874,10 +1995,6 @@ private fun DockSizeTile(
     )
 }
 
-/**
- * A labelled checkbox used inside a settings tile's expandable context area.
- * Tapping anywhere on the row toggles the checkbox.
- */
 @Composable
 private fun ContextToggleItem(
     title: String,

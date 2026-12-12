@@ -642,8 +642,6 @@ fun NotificationItem(
                                 fontSize = if (canExpand) 11.sp else 12.sp,
                                 fontWeight = if (canExpand) FontWeight.Bold else FontWeight.Medium
                             )
-                            // Only laid out for a real expander: without one the box would still
-                            // reserve its width and leave a gap after the timestamp.
                             if (canExpand) {
                                 Box(
                                     contentAlignment = Alignment.Center,

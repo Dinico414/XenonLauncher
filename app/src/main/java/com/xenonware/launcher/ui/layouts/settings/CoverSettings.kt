@@ -36,7 +36,6 @@ import com.xenon.mylibrary.res.DialogSignOut
 import com.xenon.mylibrary.res.DialogThemeSelection
 import com.xenon.mylibrary.res.DialogVersionNumber
 import com.xenon.mylibrary.res.ThemeSetting
-import com.xenon.mylibrary.theme.LayoutType
 import com.xenon.mylibrary.values.IconSizeMedium
 import com.xenon.mylibrary.values.MediumLargeCornerRadius
 import com.xenon.mylibrary.values.MediumPadding
@@ -169,7 +168,6 @@ fun CoverSettings(
     val mainFont = LocalMainFontFamily.current
     val subFont = LocalSubFontFamily.current
 
-    // Cover colours come from the shared tokens so the palette cannot drift from other apps.
     val coverScreenBackgroundColor = Color.Black
     val coverScreenContentColor = Color.White
 
@@ -215,7 +213,6 @@ fun CoverSettings(
                     coverThemeEnabled = coverThemeEnabled,
                     currentLanguage = currentLanguage,
                     appVersion = appVersion,
-                    layoutType = LayoutType.COVER,
                     tileBackgroundColor = coverScreenBackgroundColor,
                     tileContentColor = coverScreenContentColor,
                     tileSubtitleColor = coverScreenContentColor.copy(alpha = 0.7f),

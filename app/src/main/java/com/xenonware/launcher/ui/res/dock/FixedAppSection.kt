@@ -78,8 +78,8 @@ import com.xenonware.launcher.R
 import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.notification.LauncherNotification
 import com.xenonware.launcher.ui.res.notification.NotificationBadge
-import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.LocalDragDropState
+import com.xenonware.launcher.util.mainFontFamily
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -138,7 +138,6 @@ fun AppsSection(
     onPinApp: (String, Int) -> Unit,
     onReorderApp: (Int, Int) -> Unit,
     onUnpinApp: (String) -> Unit,
-    isAppDrawerVisible: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -157,8 +156,7 @@ fun AppsSection(
                 onAppClick = onAppClick,
                 onPinApp = onPinApp,
                 onReorderApp = onReorderApp,
-                onUnpinApp = onUnpinApp,
-                isAppDrawerVisible = isAppDrawerVisible
+                onUnpinApp = onUnpinApp
             )
         } else {
             Box(contentAlignment = Alignment.Center) {
@@ -181,7 +179,6 @@ fun FixedAppSection(
     onPinApp: (String, Int) -> Unit,
     onReorderApp: (Int, Int) -> Unit,
     onUnpinApp: (String) -> Unit,
-    isAppDrawerVisible: Boolean,
 ) {
     val dragDropState = LocalDragDropState.current
     val density = LocalDensity.current

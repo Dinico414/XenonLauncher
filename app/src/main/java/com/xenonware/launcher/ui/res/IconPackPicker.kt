@@ -1,6 +1,5 @@
 package com.xenonware.launcher.ui.res
 
-//import com.xenon.mylibrary.res.XenonDialog
 import android.content.Intent
 import android.content.pm.ResolveInfo
 import androidx.compose.foundation.Image

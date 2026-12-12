@@ -6,6 +6,8 @@ import androidx.core.content.edit
 import com.xenonware.launcher.model.AppOverride
 import com.xenonware.launcher.util.AppDrawerGridSize
 import com.xenonware.launcher.util.ClockFont
+import com.xenonware.launcher.util.DEFAULT_APP_ICON_SIZE_SCALE
+import com.xenonware.launcher.util.quantizeAppIconSizeScale
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.DEFAULT_DOCK_SIZE_SCALE
 import com.xenonware.launcher.util.quantizeClockSizeScale
@@ -41,6 +43,14 @@ class SharedPreferenceManager(context: Context) {
     var isGridLayout: Boolean
         get() = prefs.getBoolean("is_grid_layout", true)
         set(value) = prefs.edit { putBoolean("is_grid_layout", value) }
+
+    /**
+     * App drawer icon size as a multiplier of the stock 64dp icon. Quantized on read as well as on
+     * write, so a value stored by an older build can never leave the slider between two stops.
+     */
+    var appIconSizeScale: Float
+        get() = quantizeAppIconSizeScale(prefs.getFloat("app_icon_size_scale", DEFAULT_APP_ICON_SIZE_SCALE))
+        set(value) = prefs.edit { putFloat("app_icon_size_scale", quantizeAppIconSizeScale(value)) }
 
     /** Column count preset for the app drawer portrait grid, stored as [AppDrawerGridSize.id]. */
     var appDrawerGridSize: Int
@@ -443,6 +453,7 @@ class SharedPreferenceManager(context: Context) {
             remove("blur_enabled")
             remove("is_grid_layout")
             remove("app_drawer_grid_size")
+            remove("app_icon_size_scale")
             remove("open_keyboard")
             remove("advanced_search_enabled")
             remove("notification_badge_type")

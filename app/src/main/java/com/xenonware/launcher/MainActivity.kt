@@ -271,27 +271,11 @@ class MainActivity : ComponentActivity() {
             val isAppDrawerVisible by viewModel.isAppDrawerVisible.collectAsState()
             val isBooting by viewModel.isBooting.collectAsState()
             val infiniteScroll by viewModel.infiniteScroll.collectAsState()
-            // Created once here rather than inside WidgetPage: with infinite scrolling that page is
-            // composed several times over, and a host per copy meant the same widgets were inflated
-            // and measured two or three times.
             val sharedWidgetHost = rememberWidgetHost()
             val screenCount = 3
-            // Looping past the loops: the page index is never corrected back into a "middle"
-            // region. Renormalising with scrollToPage was itself the visible jump — the pager would
-            // land on one page, snap to an identical-looking one, and the content you had just
-            // seen was replaced by a freshly-composed copy. Instead the pager simply owns a large
-            // number of pages and is left alone; `realPage()` folds the index with % 3, so every
-            // slot is one of the three real screens.
-            //
-            // With beyondViewportPageCount = 1 the only live indices are the current one and its
-            // two neighbours, and three consecutive integers are three *distinct* values mod 3.
-            // So exactly one of each screen is alive at any moment — no duplicates, ever.
             val loopPageCount = Int.MAX_VALUE / 2
             var pageBeforeLoop by remember { mutableIntStateOf(LauncherViewModel.HOME_PAGE_INDEX) }
             val pagerState = rememberPagerState(
-                // Start deep in the middle so there is effectively unlimited room either way, and
-                // so the initial page still maps to home (1) once folded.
-                // Snapped so that folding it lands exactly on home (1).
                 initialPage = if (infiniteScroll) (loopPageCount / 2 / 3) * 3 + 1 else 1
             ) {
                 if (infiniteScroll) loopPageCount else screenCount
@@ -513,6 +497,7 @@ class MainActivity : ComponentActivity() {
                 val recentlyOpened by viewModel.recentlyOpened.collectAsState()
                 val isGridLayout by viewModel.isGridLayout.collectAsState()
                 val appDrawerGridSize by viewModel.appDrawerGridSize.collectAsState()
+                val appIconSizeScale by viewModel.appIconSizeScale.collectAsState()
                 val appLabelsEnabled by viewModel.appLabelsEnabled.collectAsState()
                 val currentTime by viewModel.currentTime.collectAsState()
                 val weatherState by viewModel.weatherState.collectAsState()
@@ -567,6 +552,7 @@ class MainActivity : ComponentActivity() {
                     recentlyOpened = recentlyOpened,
                     isGridLayout = isGridLayout,
                     appDrawerGridSize = appDrawerGridSize,
+                    appIconSizeScale = appIconSizeScale,
                     currentTime = currentTime.format(viewModel.timeFormatter),
                     currentDate = currentTime.format(viewModel.dateFormatter),
                     weatherTemp = weatherState.temperature,
@@ -761,6 +747,7 @@ fun LauncherScreen(
     recentlyOpened: List<AppInfo>,
     isGridLayout: Boolean,
     appDrawerGridSize: AppDrawerGridSize,
+    appIconSizeScale: Float,
     currentTime: String,
     currentDate: String,
     weatherTemp: String,
@@ -1100,6 +1087,7 @@ fun LauncherScreen(
                             onToggleLayout = { viewModel.setGridLayout(!isGridLayout) },
                             appDrawerGridSize = appDrawerGridSize,
                             onGridSizeChange = { viewModel.setAppDrawerGridSize(it) },
+                            iconSizeScale = appIconSizeScale,
                             onProgress = { drawerInteractiveProgress = it },
                             blurEnabled = blurSetting,
                             onSearchActiveChange = {

@@ -149,9 +149,9 @@ import com.xenonware.launcher.media.MediaState
 import com.xenonware.launcher.ui.res.MusicVisualizer
 import com.xenonware.launcher.ui.res.VisualizerConfig
 import com.xenonware.launcher.ui.res.VisualizerStyle
+import com.xenonware.launcher.ui.res.dock.DockHeight
 import com.xenonware.launcher.ui.res.rememberVisualizerPalette
 import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
-import com.xenonware.launcher.ui.res.dock.DockHeight
 import com.xenonware.launcher.util.AudioSpectrumAnalyzer
 import com.xenonware.launcher.util.ColorUtils
 import com.xenonware.launcher.util.blockHorizontalPagerSwipe
@@ -272,7 +272,6 @@ fun MediaPage(
         val rightAction = mediaState.actions.getOrNull(1)
 
         val isSmallDevice = isSmallScreenDevice(context)
-        // True window size in px (Configuration.screenSizeDp can lag resizes), converted to dp.
         val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
         val windowWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
         val windowHeightDp = with(density) { windowInfo.containerSize.height.toDp() }
@@ -281,13 +280,7 @@ fun MediaPage(
         val portraitAlbumArtSize = if (isSmallDevice) maxSmallCoverSize else 280.dp
 
         val dynamicBackground = colorScheme.inversePrimary
-        // Solid, fully-opaque page background. Never translucent so the page behind can't bleed
-        // through and no offscreen blending against the layer below is required.
-        // 50/50 blend of the scheme's secondary and onSecondary for a clearly visible, solid tone
-        // (inverseSurface is too close to secondary to read as a distinct color).
         val solidBackground = lerp(theme.scheme.secondary, theme.scheme.onSecondary, 0.5f)
-        // Album-tinted wash painted at full opacity over the solid base.
-        val backgroundTint = dynamicBackground
 
         val textShadow = Shadow(
             color = Color.Black.copy(alpha = 0.3f), offset = Offset(0f, 2f), blurRadius = 4f
@@ -314,7 +307,7 @@ fun MediaPage(
                     .background(solidBackground)
                     // Album-tinted wash is applied ONLY while media is present; with no media the
                     // page stays the plain solid background.
-                    .then(if (artModel != null) Modifier.background(backgroundTint) else Modifier)
+                    .then(if (artModel != null) Modifier.background(dynamicBackground) else Modifier)
             ) {
                 // Background Album Art
                 artModel?.let { model ->

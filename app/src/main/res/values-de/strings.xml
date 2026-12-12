@@ -331,6 +331,10 @@
   <string name="dock_width_value_default">(Standard) %1$d dp</string>
   <string name="dock_size_value">%1$d%%</string>
   <string name="dock_size_value_default">(Standard) %1$d%%</string>
+    <string name="app_icon_size">App-Symbolgröße</string>
+    <string name="app_icon_size_description">Skaliert die Symbole im App-Drawer, ihren Fokusrahmen und die Benachrichtigungs-Badges zwischen 75% und 125%.</string>
+    <string name="app_icon_size_value">%1$d%%</string>
+    <string name="app_icon_size_value_default">(Standard) %1$d%%</string>
   <string name="hide_dock_app_drawer">Dock im App-Drawer ausblenden</string>
     <string name="hide_dock_app_drawer_description">Blendet das Dock im App-Drawer aus, außer beim Ziehen und Ablegen</string>
     <string name="app_removed_from_dock">%1$s vom Dock entfernt</string>

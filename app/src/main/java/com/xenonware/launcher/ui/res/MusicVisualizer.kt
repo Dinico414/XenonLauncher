@@ -279,10 +279,6 @@ private fun materialPalette(scheme: ColorScheme): List<Color> {
     return listOf(p, t, s, shiftHue(p, 30f), shiftHue(t, -30f))
 }
 
-/**
- * Same idea as Material You: seed colors from the image (WallpaperColors = the extractor
- * Android uses for wallpapers), expanded into a vivid palette.
- */
 private suspend fun extractAlbumPalette(context: Context, albumArt: Bitmap?, albumArtUri: Any?): List<Color>? {
     val source = albumArt ?: albumArtUri?.let { uri ->
         val request = ImageRequest.Builder(context)
@@ -319,7 +315,6 @@ private suspend fun extractAlbumPalette(context: Context, albumArt: Bitmap?, alb
     }
 }
 
-/** Boosts saturation/brightness so the color glows; grays stay gray (just brighter). */
 private fun vivid(c: Color): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(c.toArgb(), hsv)

@@ -2,13 +2,6 @@ package com.xenonware.launcher.ui.layouts.main
 
 import android.view.KeyEvent
 
-/**
- * A logical home-screen action, abstracted from the physical key that produced it.
- *
- * The home screen (the 3-page pager: Media / Home / Widgets) reacts to a small, fixed set of
- * intents. Mapping raw key codes to these once, in [homeKeyToAction], keeps the Activity handler
- * simple and makes the mapping unit-testable without a device.
- */
 enum class HomeKeyAction {
     /** Move to the previous page (left / bumper-L / stick-left / numpad-4 ...). */
     PageLeft,
@@ -49,8 +42,7 @@ enum class HomeKeyAction {
 fun homeKeyToAction(event: KeyEvent): HomeKeyAction? {
     if (event.action != KeyEvent.ACTION_DOWN) return null
 
-    // MindControl (and some keyboards) send the direction with no key code at all, carrying it only
-    // in the scan code. Recover it first, exactly like the app drawer does.
+
     if (event.keyCode == KeyEvent.KEYCODE_UNKNOWN) {
         return when (event.scanCode) {
             544 -> HomeKeyAction.OpenDrawer      // up

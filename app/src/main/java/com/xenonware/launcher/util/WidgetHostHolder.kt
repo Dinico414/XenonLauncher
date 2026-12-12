@@ -27,18 +27,12 @@ class WidgetHostHolder(private val context: Context) {
 
     fun isCreated(appWidgetId: Int): Boolean = views.containsKey(appWidgetId)
 
-    /** The live view for a widget, if it has been created (used for the drag ghost). */
     fun viewFor(appWidgetId: Int): View? = views[appWidgetId]
 
-    /** Creates the view ahead of time without attaching it anywhere. */
     fun prewarm(appWidgetId: Int, info: AppWidgetProviderInfo?) {
         if (!views.containsKey(appWidgetId)) create(appWidgetId, info)
     }
 
-    /**
-     * Returns the cached view for [appWidgetId], creating it on first use. The view is detached
-     * from any previous parent so it can be handed to a new AndroidView.
-     */
     fun obtainView(appWidgetId: Int, info: AppWidgetProviderInfo?): AppWidgetHostView {
         val view = views[appWidgetId] ?: create(appWidgetId, info)
         (view.parent as? ViewGroup)?.removeView(view)
@@ -50,7 +44,6 @@ class WidgetHostHolder(private val context: Context) {
             host.createView(context, appWidgetId, info)
         }
         view.setPadding(0, 0, 0, 0)
-        // Keeps content capture from walking every widget's view tree on each attach.
         view.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
         views[appWidgetId] = view
         appliedSizes.remove(appWidgetId)
