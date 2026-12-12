@@ -6,6 +6,7 @@ import android.content.ContentUris
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.SystemClock
 import android.provider.CalendarContract
 import android.text.format.DateFormat
@@ -1354,13 +1355,23 @@ private fun sendContentIntent(
     notification: LauncherNotification
 ) {
     val intent = notification.contentIntent ?: return
-    try {
+
+    // The background-activity start mode only exists from API 34, and asking for it is just an
+    // optimisation: without it the send still works, the activity may simply be started with
+    // fewer privileges. Launching through the option bundle on API 33 would be invoking a method
+    // that is not there.
+    val options = if (Build.VERSION.SDK_INT >= 34) {
         @Suppress("DEPRECATION")
-        val options = ActivityOptions.makeBasic().apply {
+        ActivityOptions.makeBasic().apply {
             pendingIntentBackgroundActivityStartMode =
                 ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
         }
-        intent.send(context, 0, null, null, null, null, options.toBundle())
+    } else {
+        null
+    }
+
+    try {
+        intent.send(context, 0, null, null, null, null, options?.toBundle())
     } catch (_: Exception) {
         try { intent.send() } catch (_: Exception) {}
     }
@@ -2518,6 +2529,15 @@ private fun GlanceEventList(
         contentPadding = PaddingValues(vertical = edgeInset)
     ) {
         item {
+            // The tap means different things depending on why this list is on screen.
+            //
+            // Pinned, the list is the whole At a Glance surface and nothing else can reach a
+            // forecast, so the tap switches TODAY <-> NOW.
+            //
+            // Unpinned, the list is only the pull-up view over an At a Glance that is still
+            // there underneath. A tap there has always meant "put me back", so it returns to the
+            // compact card instead of silently changing the reading - the mode stays something
+            // you can only flip from the compact card itself.
             WeatherBlock(
                 weatherState = weatherState,
                 mode = weatherViewMode,
@@ -2529,13 +2549,17 @@ private fun GlanceEventList(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {
-                    onWeatherViewModeChange(
-                        if (weatherViewMode == WeatherViewMode.TODAY) {
-                            WeatherViewMode.NOW
-                        } else {
-                            WeatherViewMode.TODAY
-                        }
-                    )
+                    if (openEventsDirectly) {
+                        onWeatherViewModeChange(
+                            if (weatherViewMode == WeatherViewMode.TODAY) {
+                                WeatherViewMode.NOW
+                            } else {
+                                WeatherViewMode.TODAY
+                            }
+                        )
+                    } else {
+                        onPick(0)
+                    }
                 }
             )
         }
