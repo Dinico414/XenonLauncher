@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.xenonware.launcher.model.AppOverride
+import com.xenonware.launcher.util.AppDrawerGridSize
 import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.DEFAULT_DOCK_SIZE_SCALE
@@ -40,6 +41,11 @@ class SharedPreferenceManager(context: Context) {
     var isGridLayout: Boolean
         get() = prefs.getBoolean("is_grid_layout", true)
         set(value) = prefs.edit { putBoolean("is_grid_layout", value) }
+
+    /** Column count preset for the app drawer portrait grid, stored as [AppDrawerGridSize.id]. */
+    var appDrawerGridSize: Int
+        get() = prefs.getInt("app_drawer_grid_size", AppDrawerGridSize.DEFAULT.id)
+        set(value) = prefs.edit { putInt("app_drawer_grid_size", value) }
 
     var openKeyboard: Boolean
         get() = prefs.getBoolean("open_keyboard", false)
@@ -436,6 +442,7 @@ class SharedPreferenceManager(context: Context) {
             remove("blacked_out_mode_enabled")
             remove("blur_enabled")
             remove("is_grid_layout")
+            remove("app_drawer_grid_size")
             remove("open_keyboard")
             remove("advanced_search_enabled")
             remove("notification_badge_type")

@@ -2,6 +2,7 @@ package com.xenonware.launcher.ui.layouts.main
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Environment
 import android.provider.Settings
@@ -85,6 +86,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -145,7 +147,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -153,11 +157,13 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
 import com.xenon.mylibrary.res.MenuItem
 import com.xenon.mylibrary.res.TopContentBar
+import com.xenon.mylibrary.res.XenonDialog
 import com.xenon.mylibrary.res.XenonDropDown
 import com.xenon.mylibrary.res.XenonSingleChoiceButtonGroup
 import com.xenon.mylibrary.values.BiggerCornerRadius
@@ -186,6 +192,7 @@ import com.xenon.mylibrary.values.SmallSpacer
 import com.xenon.mylibrary.values.SmallerSpacing
 import com.xenonware.launcher.R
 import com.xenonware.launcher.model.AppInfo
+import com.xenonware.launcher.util.AppDrawerGridSize
 import com.xenonware.launcher.model.AppMenuItem
 import com.xenonware.launcher.model.SearchHistoryEntry
 import com.xenonware.launcher.model.SearchHistoryType
@@ -234,6 +241,8 @@ fun AppDrawer(
     onPinApp: (String, Int) -> Unit = { _, _ -> },
     isGridLayout: Boolean = true,
     onToggleLayout: () -> Unit = {},
+    appDrawerGridSize: AppDrawerGridSize = AppDrawerGridSize.DEFAULT,
+    onGridSizeChange: (AppDrawerGridSize) -> Unit = {},
     onProgress: (Float) -> Unit = {},
     blurEnabled: Boolean = true,
     onSearchActiveChange: (Boolean) -> Unit = {},
@@ -258,6 +267,17 @@ fun AppDrawer(
     val windowInfo = LocalWindowInfo.current
     val windowWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
     val isWideScreen = windowWidthDp >= 640.dp
+    // The column preset only covers the portrait phone/tablet case. Landscape and desktop-sized
+    // windows keep their width-derived counts, where a fixed count would waste space or crowd the
+    // icons.
+    val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    val gridColumns = if (isPortrait) {
+        appDrawerGridSize.portraitColumns(isTablet = isWideScreen)
+    } else if (isWideScreen) {
+        6
+    } else {
+        4
+    }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val haptic = LocalHapticFeedback.current
@@ -359,6 +379,7 @@ fun AppDrawer(
     }
 
     var showMenu by remember { mutableStateOf(false) }
+    var showGridSizeDialog by remember { mutableStateOf(false) }
     var searchResultMenuApp by remember { mutableStateOf<AppInfo?>(null) }
     var appMenuInfo by remember { mutableStateOf<Pair<AppInfo, Offset>?>(null) }
 
@@ -415,7 +436,7 @@ fun AppDrawer(
     // Autofocus search when scrolled to top
     val shouldOpenKeyboard = remember(openKeyboard, openKeyboardPortraitOnly, configuration.orientation) {
         if (openKeyboardPortraitOnly) {
-            openKeyboard && configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            openKeyboard && configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
         } else {
             openKeyboard
         }
@@ -496,7 +517,7 @@ fun AppDrawer(
     // Number of columns the app grid currently lays out with, so arrow-key movement matches what
     // the user sees. Each cell in the list layout effectively spans the whole row (1 column).
     val navColumns = if (isGridLayout && selectedSearchType == SearchType.Apps) {
-        if (isWideScreen) 6 else 4
+        gridColumns
     } else {
         if (isWideScreen) 2 else 1
     }
@@ -1250,7 +1271,7 @@ fun AppDrawer(
 
                     if (isGridLayout && selectedSearchType == SearchType.Apps) {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(if (isWideScreen) 6 else 4),
+                            columns = GridCells.Fixed(gridColumns),
                             state = gridState,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1832,6 +1853,16 @@ onLongPressCancelled = { appMenuInfo = null },
                                         )
                                     }),
                                 MenuItem(
+                                    text = stringResource(R.string.grid_columns),
+                                    onClick = { showGridSizeDialog = true },
+                                    dismissOnClick = true,
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.GridView,
+                                            contentDescription = stringResource(R.string.grid_columns)
+                                        )
+                                    }),
+                                MenuItem(
                                     text = stringResource(R.string.show_keyboard),
                                     onClick = { viewModel.setOpenKeyboard(!openKeyboard) },
                                     dismissOnClick = false,
@@ -1888,6 +1919,94 @@ onLongPressCancelled = { appMenuInfo = null },
             safeArea = discSafeArea,
             hazeState = if (blurEnabled) hazeState else null
         )
+
+        if (showGridSizeDialog) {
+            AppDrawerGridSizeDialog(
+                selected = appDrawerGridSize,
+                isTablet = isWideScreen,
+                onSelect = {
+                    onGridSizeChange(it)
+                    showGridSizeDialog = false
+                },
+                onDismiss = { showGridSizeDialog = false }
+            )
+        }
+    }
+}
+
+/**
+ * Lets the user pick how many icons a drawer row holds. The choices are named by density rather
+ * than by number, because a phone and a tablet resolve the same choice to different counts; the
+ * current counts are shown underneath so the effect is never a guess.
+ */
+@Composable
+private fun AppDrawerGridSizeDialog(
+    selected: AppDrawerGridSize,
+    isTablet: Boolean,
+    onSelect: (AppDrawerGridSize) -> Unit,
+    onDismiss: () -> Unit
+) {
+    XenonDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = true),
+        title = stringResource(R.string.grid_columns),
+        mainContextFont = mainFontFamily,
+        subContextFont = subFontFamily,
+        actionButton1Text = stringResource(R.string.cancel),
+        onActionButton1Click = onDismiss,
+        contentManagesScrolling = true
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.grid_columns_portrait_only),
+                style = typography.labelMedium.copy(fontFamily = subFontFamily),
+                color = colorScheme.onSurface.copy(alpha = 0.8f),
+                modifier = Modifier.padding(bottom = MediumPadding)
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(MediumSpacer)
+            ) {
+                AppDrawerGridSize.entries.forEach { size ->
+                    val isSelected = size == selected
+                    val columns = size.portraitColumns(isTablet)
+                    val countLabel = pluralStringResource(R.plurals.grid_columns_count, columns, columns)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(LargestCornerRadius))
+                            .background(
+                                if (isSelected) colorScheme.primaryContainer
+                                else colorScheme.surfaceBright
+                            )
+                            .clickable { onSelect(size) }
+                            .padding(MediumPadding)
+                    ) {
+                        RadioButton(selected = isSelected, onClick = { onSelect(size) })
+                        Spacer(Modifier.width(MediumSpacer))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(size.labelRes),
+                                style = typography.bodyLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                fontFamily = mainFontFamily,
+                                color = if (isSelected) colorScheme.onPrimaryContainer
+                                else colorScheme.onSurface
+                            )
+                            Text(
+                                text = countLabel,
+                                style = typography.labelMedium,
+                                fontFamily = subFontFamily,
+                                color = if (isSelected) colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                else colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

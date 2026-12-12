@@ -120,6 +120,11 @@
     <string name="list_view">Listenansicht</string>
     <string name="grid_view">Gitteransicht</string>
     <string name="toggle_layout">Layout umschalten</string>
+    <string name="grid_columns">Gitterspalten</string>
+    <string name="grid_columns_portrait_only">Nur Hochformat</string>
+    <string name="grid_size_less">Weniger</string>
+    <string name="grid_size_default">Standard</string>
+    <string name="grid_size_more">Mehr</string>
     <string name="show_keyboard">Tastatur anzeigen</string>
     <string name="search_type_apps">Apps</string>
     <string name="search_type_contacts">Kontakte</string>
@@ -385,6 +390,11 @@
     <string name="bubble">Bubble</string>
     <string name="split_screen_pick_app">App für die andere Hälfte wählen</string>
     <string name="split_screen_close">Schließen</string>
+
+    <plurals name="grid_columns_count">
+        <item quantity="one">%1$d Spalte</item>
+        <item quantity="other">%1$d Spalten</item>
+    </plurals>
     <string name="app_menu_order">Reihenfolge des App-Menüs</string>
     <string name="app_menu_order_description">Ordne die Einträge im App-Kontextmenü (langes Drücken) neu an.</string>
     <string name="widget_settings">Widget-Einstellungen</string>

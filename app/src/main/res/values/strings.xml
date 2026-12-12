@@ -121,6 +121,11 @@
     <string name="list_view">List view</string>
     <string name="grid_view">Grid view</string>
     <string name="toggle_layout">Toggle layout</string>
+    <string name="grid_columns">Grid columns</string>
+    <string name="grid_columns_portrait_only">Portrait only</string>
+    <string name="grid_size_less">Less</string>
+    <string name="grid_size_default">Default</string>
+    <string name="grid_size_more">More</string>
     <string name="show_keyboard">Show Keyboard</string>
     <string name="search_type_apps">Apps</string>
     <string name="search_type_contacts">Contacts</string>
@@ -387,6 +392,11 @@
     <string name="bubble">Bubble</string>
     <string name="split_screen_pick_app">Choose an app for the other half</string>
     <string name="split_screen_close">Close</string>
+
+    <plurals name="grid_columns_count">
+        <item quantity="one">%1$d column</item>
+        <item quantity="other">%1$d columns</item>
+    </plurals>
     <string name="app_menu_order">App Menu Order</string>
     <string name="app_menu_order_description">Rearrange the items in the app long-press menu.</string>
     <string name="widget_settings">Widget settings</string>

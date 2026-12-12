@@ -65,6 +65,7 @@ import com.xenonware.launcher.model.WidgetPickerItemData
 import com.xenonware.launcher.notification.NotificationManager
 import com.xenonware.launcher.notification.XenonNotificationService
 import com.xenonware.launcher.ui.res.IconShape
+import com.xenonware.launcher.util.AppDrawerGridSize
 import com.xenonware.launcher.util.AudioSpectrumAnalyzer
 import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.ColorUtils
@@ -215,6 +216,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             "is_grid_layout" -> _isGridLayout.value = prefManager.isGridLayout
+            "app_drawer_grid_size" -> _appDrawerGridSize.value = AppDrawerGridSize.fromId(prefManager.appDrawerGridSize)
             "notification_badge_type" -> _notificationBadgeType.value = prefManager.notificationBadgeType
             "open_keyboard" -> _openKeyboard.value = prefManager.openKeyboard
             "open_keyboard_portrait_only" -> _openKeyboardPortraitOnly.value = prefManager.openKeyboardPortraitOnly
@@ -341,6 +343,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _isGridLayout = MutableStateFlow(prefManager.isGridLayout)
     val isGridLayout: StateFlow<Boolean> = _isGridLayout
+
+    private val _appDrawerGridSize = MutableStateFlow(AppDrawerGridSize.fromId(prefManager.appDrawerGridSize))
+    val appDrawerGridSize: StateFlow<AppDrawerGridSize> = _appDrawerGridSize
 
     private val _notificationBadgeType = MutableStateFlow(prefManager.notificationBadgeType)
     val notificationBadgeType: StateFlow<Int> = _notificationBadgeType
@@ -1609,6 +1614,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setGridLayout(isGrid: Boolean) {
         _isGridLayout.value = isGrid
         prefManager.isGridLayout = isGrid
+    }
+
+    fun setAppDrawerGridSize(size: AppDrawerGridSize) {
+        _appDrawerGridSize.value = size
+        prefManager.appDrawerGridSize = size.id
     }
 
     fun setOpenKeyboard(enabled: Boolean) {

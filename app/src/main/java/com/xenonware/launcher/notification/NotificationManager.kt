@@ -32,6 +32,12 @@ data class LauncherNotification(
     val iconKey: String? = null,
     val senderIcon: Drawable? = null,
     val mediaImage: Drawable? = null,
+    /**
+     * True when [mediaImage] is a genuine picture that expanding can enlarge. False when it is
+     * only the notification's surrogate icon (`android.largeIcon`), which is already drawn at
+     * full size in the collapsed row and therefore has nothing to reveal.
+     */
+    val hasExpandablePicture: Boolean = false,
     val contentIntent: PendingIntent? = null,
     val actions: List<LauncherNotificationAction> = emptyList(),
     val chrono: ChronoState = ChronoState.NONE,
@@ -302,24 +308,36 @@ object NotificationManager {
                 val finalSenderIcon: Drawable?
                 val finalMediaImage: Drawable?
 
+                // android.largeIcon is the notification's surrogate icon - an avatar, a big
+                // logo - not a picture. It is shown at full size already, so expanding a
+                // notification that only carries one reveals nothing.
+                val actualPicture = pictureIcon ?: picture ?: bigPicture
+
                 if (isYouTube) {
-                    finalMediaImage = pictureIcon ?: picture ?: bigPicture ?: largeIconBig ?: largeIcon
+                    // YouTube hands its album art over as largeIcon, so it is real media here.
+                    finalMediaImage = actualPicture ?: largeIconBig ?: largeIcon
                     finalSenderIcon = null
                 } else if (isWeather || isAliExpress) {
                     finalSenderIcon = largeIconBig ?: largeIcon
-                    finalMediaImage = pictureIcon ?: picture ?: bigPicture
+                    finalMediaImage = actualPicture
                 } else if (isMessaging || isSocial) {
                     finalSenderIcon = largeIconBig ?: largeIcon
-                    finalMediaImage = messagingImage ?: pictureIcon ?: picture ?: bigPicture
+                    finalMediaImage = messagingImage ?: actualPicture
                 } else {
-                    if (pictureIcon != null || picture != null || bigPicture != null) {
-                        finalMediaImage = pictureIcon ?: picture ?: bigPicture
+                    if (actualPicture != null) {
+                        finalMediaImage = actualPicture
                         finalSenderIcon = largeIconBig ?: largeIcon
                     } else {
                         finalMediaImage = largeIconBig ?: largeIcon
                         finalSenderIcon = null
                     }
                 }
+
+                // Kept separate from [finalMediaImage] on purpose: it still drives the thumbnail,
+                // but the card must not offer to expand just because an avatar exists. YouTube is
+                // the exception, since for it largeIcon really is artwork worth enlarging.
+                val hasExpandablePicture =
+                    finalMediaImage != null && (isYouTube || finalMediaImage !== largeIcon)
 
                 val smallIcon = sbn.notification.smallIcon
                 val iconKey = when (smallIcon?.type) {
@@ -354,6 +372,7 @@ object NotificationManager {
                     iconKey = iconKey,
                     senderIcon = finalSenderIcon,
                     mediaImage = finalMediaImage,
+                    hasExpandablePicture = hasExpandablePicture,
                     contentIntent = sbn.notification.contentIntent,
                     actions = sbn.notification.actions?.map { action ->
                         LauncherNotificationAction(

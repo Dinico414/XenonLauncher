@@ -113,6 +113,7 @@ import com.xenonware.launcher.ui.res.ShortcutConfigDialog
 import com.xenonware.launcher.ui.res.dock.DockPill
 import com.xenonware.launcher.ui.res.dock.openNotifications
 import com.xenonware.launcher.ui.theme.ScreenEnvironment
+import com.xenonware.launcher.util.AppDrawerGridSize
 import com.xenonware.launcher.util.DragHandler
 import com.xenonware.launcher.util.FontAxes
 import com.xenonware.launcher.util.FontType
@@ -511,6 +512,7 @@ class MainActivity : ComponentActivity() {
                 val pinnedApps by viewModel.pinnedApps.collectAsState()
                 val recentlyOpened by viewModel.recentlyOpened.collectAsState()
                 val isGridLayout by viewModel.isGridLayout.collectAsState()
+                val appDrawerGridSize by viewModel.appDrawerGridSize.collectAsState()
                 val appLabelsEnabled by viewModel.appLabelsEnabled.collectAsState()
                 val currentTime by viewModel.currentTime.collectAsState()
                 val weatherState by viewModel.weatherState.collectAsState()
@@ -564,6 +566,7 @@ class MainActivity : ComponentActivity() {
                     pinnedApps = pinnedApps,
                     recentlyOpened = recentlyOpened,
                     isGridLayout = isGridLayout,
+                    appDrawerGridSize = appDrawerGridSize,
                     currentTime = currentTime.format(viewModel.timeFormatter),
                     currentDate = currentTime.format(viewModel.dateFormatter),
                     weatherTemp = weatherState.temperature,
@@ -757,6 +760,7 @@ fun LauncherScreen(
     pinnedApps: List<AppInfo>,
     recentlyOpened: List<AppInfo>,
     isGridLayout: Boolean,
+    appDrawerGridSize: AppDrawerGridSize,
     currentTime: String,
     currentDate: String,
     weatherTemp: String,
@@ -1094,6 +1098,8 @@ fun LauncherScreen(
                             onPinApp = { pkg, index -> viewModel.pinApp(pkg, index) },
                             isGridLayout = isGridLayout,
                             onToggleLayout = { viewModel.setGridLayout(!isGridLayout) },
+                            appDrawerGridSize = appDrawerGridSize,
+                            onGridSizeChange = { viewModel.setAppDrawerGridSize(it) },
                             onProgress = { drawerInteractiveProgress = it },
                             blurEnabled = blurSetting,
                             onSearchActiveChange = {
