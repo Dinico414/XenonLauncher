@@ -132,7 +132,6 @@ import com.xenonware.launcher.viewmodel.CalendarEvent
 import com.xenonware.launcher.viewmodel.CalendarInfo
 import com.xenonware.launcher.viewmodel.LauncherViewModel
 import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -758,10 +757,6 @@ fun LauncherScreen(
     pinEventList: Boolean,
     onTogglePinEventList: () -> Unit,
     infiniteScroll: Boolean = false,
-    /**
-     * One widget host for the whole launcher. Every repeated copy of the widget screen renders from
-     * this same host, so RemoteViews are inflated and measured once instead of once per copy.
-     */
     widgetHost: WidgetHostHolder? = null,
     notificationIndicatorType: Int,
     notificationMessageType: Int,
@@ -894,9 +889,10 @@ fun LauncherScreen(
         }
     }
 
+    val isAnyHazeDialogOpen = appToEdit != null || showGridSizeDialog
     val liveContentAlpha by animateFloatAsState(
-        targetValue = if (appToEdit != null && blurAvailable) 0f else 1f,
-        animationSpec = if (appToEdit != null) tween(durationMillis = 250) else snap(),
+        targetValue = if (isAnyHazeDialogOpen && blurAvailable) 0f else 1f,
+        animationSpec = if (isAnyHazeDialogOpen) tween(durationMillis = 250) else snap(),
         label = "liveContentAlpha"
     )
     val focusManager = LocalFocusManager.current
@@ -931,9 +927,6 @@ fun LauncherScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = liveContentAlpha }
-                    // Always registered: when the edit dialog opens we fade this layer to 0, and a
-                    // source that only registers on that same frame has not drawn yet, which
-                    // leaves the scrim with an empty layer.
                     .hazeSource(screenHazeState)
             ) {
                 Box(
@@ -1209,11 +1202,6 @@ fun LauncherScreen(
                 }
             }
 
-            // Byte-for-byte the same scrim as AppEditDialog above, which is the known-good
-            // reference: default Haze style (full strength) over the same `screenHazeState`, plus
-            // the same 0.32f dark backing. An animated `HazeBlurStyle { alpha(progress) }` was tried
-            // here before and rendered noticeably weaker than the edit dialog, because the alpha
-            // multiplies the whole effect.
             if (showGridSizeDialog) {
                 Box(
                     modifier = Modifier
