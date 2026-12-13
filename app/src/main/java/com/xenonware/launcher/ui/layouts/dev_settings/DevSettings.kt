@@ -38,11 +38,6 @@ import com.xenonware.launcher.viewmodel.classes.DevSettingsItems
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
-/**
- * Developer options. Cover mode is a mode, not a second screen: the only differences are the
- * padding tokens and the app bar's expandability, and both come from Commons
- * (`coverValue`, `isAppBarExpandable`) so they cannot drift from the other Xenon apps.
- */
 @Composable
 fun DevSettings(
     onNavigateBack: () -> Unit,
@@ -60,7 +55,6 @@ fun DevSettings(
 
         val isCompact =
             LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
-        // Window height in dp from the true container size; screenHeightDp lags resizes.
         val windowInfo = LocalWindowInfo.current
         val density = LocalDensity.current
         val appHeight = with(density) { windowInfo.containerSize.height.toDp() }
@@ -72,8 +66,7 @@ fun DevSettings(
             appHeight = appHeight
         )
 
-        // Cover mode used to get its own screen with hand-rolled padding; these values are the only
-        // difference left, so they travel through `coverValue` instead of a second file.
+
         val contentHorizontalPadding = coverValue(LargestPadding, NoSpacing)
         val contentTopPadding = coverValue(LargestPadding, MediumPadding)
         val contentBottomPadding = coverValue(LargestPadding, MediumPadding)
@@ -121,7 +114,6 @@ fun DevSettings(
                         .padding(
                             start = contentHorizontalPadding,
                             end = contentHorizontalPadding,
-                            // ActivityScreen already applies contentPadding.top upstream.
                             top = contentTopPadding,
                             bottom = max(
                                 contentPadding.calculateBottomPadding(),

@@ -30,10 +30,10 @@ import com.xenonware.launcher.data.SharedPreferenceManager
 import com.xenonware.launcher.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.launcher.presentation.sign_in.SignInViewModel
 import com.xenonware.launcher.presentation.sign_in.SignInViewModel.SignInViewModelFactory
-import com.xenonware.launcher.ui.layouts.settings.SettingsLayout
+import com.xenonware.launcher.ui.layouts.settings.Settings
+import com.xenonware.launcher.ui.theme.ScreenEnvironment
 import com.xenonware.launcher.util.FontAxes
 import com.xenonware.launcher.util.FontType
-import com.xenonware.launcher.ui.theme.ScreenEnvironment
 import com.xenonware.launcher.util.createCustomFontFamily
 import com.xenonware.launcher.viewmodel.SettingsViewModel
 import com.xenonware.launcher.viewmodel.SettingsViewModel.SettingsViewModelFactory
@@ -172,7 +172,7 @@ class SettingsActivity : ComponentActivity() {
                     }
                 )
 
-                SettingsLayout(
+                Settings(
                     onNavigateBack = { finish() },
                     viewModel = settingsViewModel,
                     isLandscape = isLandscape,
