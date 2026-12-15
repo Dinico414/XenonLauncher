@@ -39,9 +39,11 @@ import com.xenonware.launcher.model.AppMenuItem
 import com.xenonware.launcher.model.AppWidgetGroup
 import com.xenonware.launcher.model.FabAction
 import com.xenonware.launcher.model.WidgetPickerItemData
+import com.xenonware.launcher.pages.PageRegistry
 import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.util.AccessibilityUtils
 import com.xenonware.launcher.util.ClockFont
+import com.xenonware.launcher.util.UsageAccessUtils
 import com.xenonware.launcher.util.quantizeAppIconSizeScale
 import com.xenonware.launcher.util.quantizeClockSizeScale
 import com.xenonware.launcher.util.quantizeDockMaxWidth
@@ -121,6 +123,42 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _advancedSearchEnabled = MutableStateFlow(sharedPreferenceManager.advancedSearchEnabled)
     val advancedSearchEnabled: StateFlow<Boolean> = _advancedSearchEnabled.asStateFlow()
 
+    private val _appSuggestionsEnabled = MutableStateFlow(sharedPreferenceManager.appSuggestionsEnabled)
+    val appSuggestionsEnabled: StateFlow<Boolean> = _appSuggestionsEnabled.asStateFlow()
+
+    private val _hasUsageAccess = MutableStateFlow(UsageAccessUtils.hasUsageAccess(application))
+    val hasUsageAccess: StateFlow<Boolean> = _hasUsageAccess.asStateFlow()
+
+    /** Usage access can only be toggled in system settings, so re-check when settings is shown. */
+    fun refreshUsageAccess() {
+        _hasUsageAccess.value = UsageAccessUtils.hasUsageAccess(getApplication())
+    }
+
+    fun setAppSuggestionsEnabled(enabled: Boolean) {
+        sharedPreferenceManager.appSuggestionsEnabled = enabled
+        _appSuggestionsEnabled.value = enabled
+    }
+
+    // ── Home page registry (mirrors LauncherViewModel so settings can reorder pages live) ──────
+
+    private val _pageRegistry = MutableStateFlow(PageRegistry.build(sharedPreferenceManager))
+    val pageRegistry: StateFlow<PageRegistry> = _pageRegistry.asStateFlow()
+
+    private val _showPageOrderDialog = MutableStateFlow(false)
+    val showPageOrderDialog: StateFlow<Boolean> = _showPageOrderDialog.asStateFlow()
+
+    fun setShowPageOrderDialog(show: Boolean) {
+        _showPageOrderDialog.value = show
+    }
+
+    fun applyPageOrder(order: List<String>, enabledIds: Set<String>, homeId: String?) {
+        val enabled = if (homeId != null) enabledIds + homeId else enabledIds
+
+        sharedPreferenceManager.pageOrder = order
+        sharedPreferenceManager.disabledPageIds = order.filter { it !in enabled }.toSet()
+        sharedPreferenceManager.homePageId = homeId
+        _pageRegistry.value = PageRegistry.build(sharedPreferenceManager)
+    }
     private val _permissionsList = MutableStateFlow<List<PermissionStatus>>(emptyList())
     val permissionsList: StateFlow<List<PermissionStatus>> = _permissionsList.asStateFlow()
 
@@ -156,6 +194,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val isMicrophoneGranted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val isContactsGranted = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
         val isAllFilesGranted = Environment.isExternalStorageManager()
+        val isUsageAccessGranted = UsageAccessUtils.hasUsageAccess(context)
 
         val newList = listOf(
             PermissionStatus(
@@ -192,6 +231,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 name = context.getString(R.string.all_files_access),
                 isGranted = isAllFilesGranted,
                 permission = Manifest.permission.MANAGE_EXTERNAL_STORAGE
+            ),
+            PermissionStatus(
+                name = context.getString(R.string.usage_access),
+                isGranted = isUsageAccessGranted,
+                permission = Manifest.permission.PACKAGE_USAGE_STATS
             )
         )
 
@@ -211,6 +255,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             }
             Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE -> {
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            }
+            Manifest.permission.PACKAGE_USAGE_STATS -> {
+                UsageAccessUtils.requestUsageAccess(context)
+                return
             }
             Manifest.permission.BIND_ACCESSIBILITY_SERVICE -> {
                 AccessibilityUtils.requestAccessibility(context)
@@ -513,6 +561,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             "open_keyboard" -> _openKeyboard.value = sharedPreferenceManager.openKeyboard
             "open_keyboard_portrait_only" -> _openKeyboardPortraitOnly.value = sharedPreferenceManager.openKeyboardPortraitOnly
             "advanced_search_enabled" -> _advancedSearchEnabled.value = sharedPreferenceManager.advancedSearchEnabled
+            "app_suggestions_enabled" -> _appSuggestionsEnabled.value = sharedPreferenceManager.appSuggestionsEnabled
             "app_labels_enabled" -> _appLabelsEnabled.value = sharedPreferenceManager.appLabelsEnabled
             "show_hidden_apps_in_search" -> _showHiddenAppsInSearch.value = sharedPreferenceManager.showHiddenAppsInSearch
             "notification_badge_type" -> _notificationBadgeType.value = sharedPreferenceManager.notificationBadgeType
@@ -727,10 +776,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _showClockAtAGlance.value = enabled
     }
 
-    /**
-     * Sets the At a Glance clock size. The value is snapped to a 10% step, so the stored scale and
-     * the slider thumb always agree.
-     */
     fun setClockSizeScale(scale: Float) {
         val snapped = quantizeClockSizeScale(scale)
         sharedPreferenceManager.clockSizeScale = snapped

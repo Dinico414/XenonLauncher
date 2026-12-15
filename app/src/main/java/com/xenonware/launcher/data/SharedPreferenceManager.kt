@@ -4,28 +4,23 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.xenonware.launcher.model.AppOverride
+import com.xenonware.launcher.pages.PagePreferences
 import com.xenonware.launcher.util.AppDrawerGridSize
 import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.DEFAULT_APP_ICON_SIZE_SCALE
-import com.xenonware.launcher.util.quantizeAppIconSizeScale
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.DEFAULT_DOCK_SIZE_SCALE
+import com.xenonware.launcher.util.quantizeAppIconSizeScale
 import com.xenonware.launcher.util.quantizeClockSizeScale
 import com.xenonware.launcher.util.quantizeDockMaxWidth
 import com.xenonware.launcher.util.quantizeDockSizeScale
 import org.json.JSONObject
 
-class SharedPreferenceManager(context: Context) {
+class SharedPreferenceManager(context: Context) : PagePreferences {
     private val prefs: SharedPreferences = context.getSharedPreferences("launcher_prefs", Context.MODE_PRIVATE)
 
-    val themeFlag = arrayOf(
-        androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO,
-        androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES,
-        androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-    )
-
     var theme: Int
-        get() = prefs.getInt("theme", 2) // 2: System
+        get() = prefs.getInt("theme", 2)
         set(value) = prefs.edit { putInt("theme", value) }
 
     var isFirstLaunch: Boolean
@@ -40,19 +35,17 @@ class SharedPreferenceManager(context: Context) {
         get() = prefs.getString("pinned_apps", "")?.split(",")?.filter { it.isNotEmpty() } ?: emptyList()
         set(value) = prefs.edit { putString("pinned_apps", value.joinToString(",")) }
 
+    var dockDefaultsSeeded: Boolean
+        get() = prefs.getBoolean("dock_defaults_seeded", false)
+        set(value) = prefs.edit { putBoolean("dock_defaults_seeded", value) }
+
     var isGridLayout: Boolean
         get() = prefs.getBoolean("is_grid_layout", true)
         set(value) = prefs.edit { putBoolean("is_grid_layout", value) }
-
-    /**
-     * App drawer icon size as a multiplier of the stock 64dp icon. Quantized on read as well as on
-     * write, so a value stored by an older build can never leave the slider between two stops.
-     */
     var appIconSizeScale: Float
         get() = quantizeAppIconSizeScale(prefs.getFloat("app_icon_size_scale", DEFAULT_APP_ICON_SIZE_SCALE))
         set(value) = prefs.edit { putFloat("app_icon_size_scale", quantizeAppIconSizeScale(value)) }
 
-    /** Column count preset for the app drawer portrait grid, stored as [AppDrawerGridSize.id]. */
     var appDrawerGridSize: Int
         get() = prefs.getInt("app_drawer_grid_size", AppDrawerGridSize.DEFAULT.id)
         set(value) = prefs.edit { putInt("app_drawer_grid_size", value) }
@@ -68,6 +61,20 @@ class SharedPreferenceManager(context: Context) {
     var appUsage: String
         get() = prefs.getString("app_usage", "") ?: ""
         set(value) = prefs.edit { putString("app_usage", value) }
+
+    /** Aggregated, serialized [com.xenonware.launcher.data.AppUsageSnapshot] backing app suggestions. */
+    var appUsageSnapshot: String
+        get() = prefs.getString("app_usage_snapshot", "") ?: ""
+        set(value) = prefs.edit { putString("app_usage_snapshot", value) }
+
+    var appSuggestionsEnabled: Boolean
+        get() = prefs.getBoolean("app_suggestions_enabled", true)
+        set(value) = prefs.edit { putBoolean("app_suggestions_enabled", value) }
+
+    /** Serialized list of [com.xenonware.launcher.data.DismissedPrediction] entries. */
+    var dismissedPredictions: String
+        get() = prefs.getString("dismissed_predictions", "") ?: ""
+        set(value) = prefs.edit { putString("dismissed_predictions", value) }
 
     var widgetColumnsPortrait: Int
         get() = prefs.getInt("widget_columns_portrait", 4)
@@ -89,12 +96,26 @@ class SharedPreferenceManager(context: Context) {
         get() = prefs.getInt("widget_page", 0)
         set(value) = prefs.edit { putInt("widget_page", value) }
 
+
+    override var pageOrder: List<String>
+        get() = prefs.getString("page_order", "")?.split("|")?.filter { it.isNotEmpty() }
+            ?: emptyList()
+        set(value) = prefs.edit { putString("page_order", value.joinToString("|")) }
+
+    override var disabledPageIds: Set<String>
+        get() = prefs.getString("page_disabled", "")?.split("|")?.filter { it.isNotEmpty() }
+            ?.toSet() ?: emptySet()
+        set(value) = prefs.edit { putString("page_disabled", value.joinToString("|")) }
+
+    override var homePageId: String?
+        get() = prefs.getString("page_home", null)?.takeIf { it.isNotEmpty() }
+        set(value) = prefs.edit { putString("page_home", value.orEmpty()) }
     var advancedSearchEnabled: Boolean
         get() = prefs.getBoolean("advanced_search_enabled", true)
         set(value) = prefs.edit { putBoolean("advanced_search_enabled", value) }
 
     var notificationBadgeType: Int
-        get() = prefs.getInt("notification_badge_type", 1) // 0: None, 1: Dot, 2: Number
+        get() = prefs.getInt("notification_badge_type", 1)
         set(value) = prefs.edit { putInt("notification_badge_type", value) }
 
     var searchHistory: String
@@ -220,18 +241,10 @@ class SharedPreferenceManager(context: Context) {
         get() = prefs.getBoolean("show_clock_at_a_glance", false)
         set(value) = prefs.edit { putBoolean("show_clock_at_a_glance", value) }
 
-    /**
-     * Size of the At a Glance clock text, as a multiplier of its default size. 1.0 is the stock size
-     * (the smallest the UI offers); the slider goes up to 2.0 in 10% steps. The date is not scaled.
-     *
-     * Stored values are snapped to a slider step on read as well as on write, so a value written by
-     * an older build (or by hand) can never leave the slider sitting between two stops.
-     */
     var clockSizeScale: Float
         get() = quantizeClockSizeScale(prefs.getFloat("clock_size_scale", 1f))
         set(value) = prefs.edit { putFloat("clock_size_scale", quantizeClockSizeScale(value)) }
 
-    /** Which of the two configured fonts the At a Glance clock uses. See [ClockFont]. */
     var clockFont: ClockFont
         get() = ClockFont.fromId(prefs.getInt("clock_font", ClockFont.MAIN.id))
         set(value) = prefs.edit { putInt("clock_font", value.id) }
@@ -240,36 +253,18 @@ class SharedPreferenceManager(context: Context) {
         get() = prefs.getBoolean("hide_at_a_glance", false)
         set(value) = prefs.edit { putBoolean("hide_at_a_glance", value) }
 
-    /**
-     * When enabled, the notification page keeps the At a Glance event list expanded and always
-     * shows a pin button in the bottom-right corner so the user can toggle this state.
-     */
     var pinEventList: Boolean
         get() = prefs.getBoolean("pin_event_list", false)
         set(value) = prefs.edit { putBoolean("pin_event_list", value) }
 
-    /**
-     * When enabled, the home pages wrap around instead of stopping at the first and last one, so
-     * swiping past the widget page returns to the media page and vice versa.
-     */
     var infiniteScroll: Boolean
         get() = prefs.getBoolean("infinite_scroll", false)
         set(value) = prefs.edit { putBoolean("infinite_scroll", value) }
 
-    /**
-     * Size of the dock pill, its contents and its action button as a multiplier of the stock size.
-     * 1.0 is the stock size; the slider goes from 0.75 to 1.25 in 5% steps. Values are snapped to a slider step
-     * on read as well as on write, so a value written by an older build (or by hand) can never
-     * leave the slider sitting between two stops.
-     */
     var dockSizeScale: Float
         get() = quantizeDockSizeScale(prefs.getFloat("dock_size_scale", DEFAULT_DOCK_SIZE_SCALE))
         set(value) = prefs.edit { putFloat("dock_size_scale", quantizeDockSizeScale(value)) }
 
-    /**
-     * The widest the dock pill is allowed to grow, in dp. Wider screens (landscape, tablets) cap the
-     * pill here so it never stretches edge to edge.
-     */
     var dockMaxWidth: Int
         get() = quantizeDockMaxWidth(prefs.getInt("dock_max_width", DEFAULT_DOCK_MAX_WIDTH))
         set(value) = prefs.edit { putInt("dock_max_width", quantizeDockMaxWidth(value)) }
@@ -338,23 +333,23 @@ class SharedPreferenceManager(context: Context) {
         set(value) = prefs.edit { putFloat("notification_image_size_factor", value.coerceIn(0.25f, 1f)) }
 
     var notificationIndicatorType: Int
-        get() = prefs.getInt("notification_indicator_type", 2) // 0: None, 1: Checkmark, 2: Trophy
+        get() = prefs.getInt("notification_indicator_type", 2)
         set(value) = prefs.edit { putInt("notification_indicator_type", value) }
 
     var notificationMessageType: Int
-        get() = prefs.getInt("notification_message_type", 2) // 0: None, 1: No Notification, 2: Up to date
+        get() = prefs.getInt("notification_message_type", 2)
         set(value) = prefs.edit { putInt("notification_message_type", value) }
 
     var tempUnit: Int
-        get() = prefs.getInt("temp_unit", 0) // 0: System, 1: °C, 2: °F
+        get() = prefs.getInt("temp_unit", 0)
         set(value) = prefs.edit { putInt("temp_unit", value) }
 
     var fontType: Int
-        get() = prefs.getInt("font_type", 0) // 0: System, 1: Roboto Flex, 2: Google Sans Flex, 3: Quicksand
+        get() = prefs.getInt("font_type", 0)
         set(value) = prefs.edit { putInt("font_type", value) }
 
     var mainFontType: Int
-        get() = prefs.getInt("main_font_type", 3) // Default to 3: Quicksand
+        get() = prefs.getInt("main_font_type", 3)
         set(value) = prefs.edit { putInt("main_font_type", value) }
 
     var robotoFlexSettings: String

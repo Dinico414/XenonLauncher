@@ -71,7 +71,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -98,6 +97,12 @@ import com.xenonware.launcher.data.SharedPreferenceManager
 import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.model.FabAction
 import com.xenonware.launcher.notification.LauncherNotification
+import com.xenonware.launcher.pages.HomePage
+import com.xenonware.launcher.pages.PageRegistry
+import com.xenonware.launcher.pages.cardProgress
+import com.xenonware.launcher.pages.pageMotion
+import com.xenonware.launcher.pages.rememberVirtualPagePosition
+import com.xenonware.launcher.pages.wallpaperBlurFraction
 import com.xenonware.launcher.ui.layouts.main.AppDrawer
 import com.xenonware.launcher.ui.layouts.main.AppDrawerGridSizeDialog
 import com.xenonware.launcher.ui.layouts.main.DrawerKeyDispatcher
@@ -177,6 +182,8 @@ private class FrameStats {
 }
 
 private const val MAX_ANIMATED_PAGE_JUMP = 3
+
+private const val BlurRadius = 30f
 
 class MainActivity : ComponentActivity() {
     private val viewModel: LauncherViewModel by viewModels()
@@ -278,17 +285,24 @@ class MainActivity : ComponentActivity() {
             val isBooting by viewModel.isBooting.collectAsState()
             val infiniteScroll by viewModel.infiniteScroll.collectAsState()
             val sharedWidgetHost = rememberWidgetHost()
-            val screenCount = 3
-            val loopPageCount = Int.MAX_VALUE / 2
-            var pageBeforeLoop by remember { mutableIntStateOf(LauncherViewModel.HOME_PAGE_INDEX) }
-            val pagerState = rememberPagerState(
-                initialPage = if (infiniteScroll) (loopPageCount / 2 / 3) * 3 + 1 else 1
-            ) {
+            val pageRegistry: PageRegistry = viewModel.pageRegistry.collectAsState().value
+            val pages = pageRegistry.pages
+            val screenCount = pages.size
+            val homePageIndex = pageRegistry.homeIndex
+            val loopPageCount =
+                if (screenCount <= 0) 1 else (Int.MAX_VALUE / 2 / screenCount) * screenCount
+
+            val initialPage = if (infiniteScroll) {
+                (loopPageCount / 2 / screenCount) * screenCount + homePageIndex
+            } else {
+                homePageIndex
+            }
+            var pageBeforeLoop by remember { mutableIntStateOf(homePageIndex) }
+            val pagerState = rememberPagerState(initialPage = initialPage) {
                 if (infiniteScroll) loopPageCount else screenCount
             }
 
             val scope = rememberCoroutineScope()
-            val homePageIndex = LauncherViewModel.HOME_PAGE_INDEX
             fun realPage(physical: Int): Int? =
                 if (pagerState.pageCount <= 0) null
                 else physical.mod(screenCount)
@@ -318,6 +332,23 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(homePageIndex, screenCount) {
+                if (screenCount <= 0) return@LaunchedEffect
+                val current = pagerState.currentPage
+                val target = if (infiniteScroll) {
+                    current - current.mod(screenCount) + homePageIndex
+                } else {
+                    homePageIndex
+                }
+                if (target != current) {
+                    if (kotlin.math.abs(target - current) > MAX_ANIMATED_PAGE_JUMP) {
+                        val direction = if (target > current) 1 else -1
+                        pagerState.scrollToPage(target - direction)
+                    }
+                    pagerState.animateScrollToPage(target)
+                }
+            }
+
             val frameStats = remember { FrameStats() }
             LaunchedEffect(pagerState) {
                 while (true) {
@@ -338,14 +369,14 @@ class MainActivity : ComponentActivity() {
                     } else if (startMs != 0L) {
                         val toPage = pagerState.settledPage
                         PerfLog.swing(
-                            fromReal = fromPage.mod(3),
-                            toReal = toPage.mod(3),
+                            fromReal = fromPage.mod(screenCount),
+                            toReal = toPage.mod(screenCount),
                             durationMs = SystemClock.elapsedRealtime() - startMs,
                             frames = frameStats.frames,
                             droppedFrames = frameStats.dropped,
                             worstFrameMs = frameStats.worstMs
                         )
-                        PerfLog.pageSettled(toPage.mod(3))
+                        PerfLog.pageSettled(toPage.mod(screenCount))
                         startMs = 0L
                     }
                 }
@@ -405,14 +436,12 @@ class MainActivity : ComponentActivity() {
 
             val wallpaperDarkIcons = rememberWallpaperDarkIcons()
 
-            val relativePage: () -> Float = {
-                if (infiniteScroll) {
-                    val base = pagerState.currentPage.mod(3)
-                    (base + pagerState.currentPageOffsetFraction + 3f) % 3f
-                } else {
-                    pagerState.currentPage + pagerState.currentPageOffsetFraction
-                }
-            }
+            val relativePage: () -> Float = rememberVirtualPagePosition(
+                currentPage = { pagerState.currentPage },
+                offsetFraction = { pagerState.currentPageOffsetFraction },
+                pageCount = pages.size,
+                endless = infiniteScroll,
+            )
 
             val appIsDarkTheme = when {
                 applyCoverTheme -> true
@@ -501,6 +530,7 @@ class MainActivity : ComponentActivity() {
                 val apps by viewModel.apps.collectAsState()
                 val pinnedApps by viewModel.pinnedApps.collectAsState()
                 val recentlyOpened by viewModel.recentlyOpened.collectAsState()
+                val suggestedApps by viewModel.suggestedApps.collectAsState()
                 val isGridLayout by viewModel.isGridLayout.collectAsState()
                 val appDrawerGridSize by viewModel.appDrawerGridSize.collectAsState()
                 val appIconSizeScale by viewModel.appIconSizeScale.collectAsState()
@@ -556,6 +586,7 @@ class MainActivity : ComponentActivity() {
                     apps = apps,
                     pinnedApps = pinnedApps,
                     recentlyOpened = recentlyOpened,
+                    suggestedApps = suggestedApps,
                     isGridLayout = isGridLayout,
                     appDrawerGridSize = appDrawerGridSize,
                     appIconSizeScale = appIconSizeScale,
@@ -604,6 +635,8 @@ class MainActivity : ComponentActivity() {
                     isAppDrawerVisible = isAppDrawerVisible,
                     onAppDrawerVisibilityChange = { viewModel.setAppDrawerVisible(it) },
                     onSearchActiveChange = { searchActiveInDrawer = it },
+                    pages = pages,
+                    homePageIndex = homePageIndex,
                     pagerState = pagerState,
                     onAppClick = { viewModel.launchApp(it) },
                     onOpenSettings = {
@@ -676,8 +709,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        viewModel.refreshPageRegistry()
         viewModel.loadAvailableCalendars()
         viewModel.loadCalendarEvents()
+        // Picks up a just-granted usage access and re-ranks suggestions for the current hour.
+        viewModel.refreshSuggestions()
 
         themePreferenceState = sharedPreferenceManager.theme
         blackedOutModeState = sharedPreferenceManager.blackedOutModeEnabled
@@ -729,6 +765,7 @@ fun LauncherScreen(
     apps: List<AppInfo>,
     pinnedApps: List<AppInfo>,
     recentlyOpened: List<AppInfo>,
+    suggestedApps: List<AppInfo>,
     isGridLayout: Boolean,
     appDrawerGridSize: AppDrawerGridSize,
     appIconSizeScale: Float,
@@ -766,6 +803,8 @@ fun LauncherScreen(
     isAppDrawerVisible: Boolean,
     onAppDrawerVisibilityChange: (Boolean) -> Unit,
     onSearchActiveChange: (Boolean) -> Unit,
+    pages: List<HomePage>,
+    homePageIndex: Int,
     pagerState: PagerState,
     onAppClick: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -791,14 +830,12 @@ fun LauncherScreen(
     val density = LocalDensity.current
     val windowInfo = LocalWindowInfo.current
     val windowWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
-    val pagePosition: () -> Float = {
-        if (infiniteScroll) {
-            val base = pagerState.currentPage.mod(3)
-            (base + pagerState.currentPageOffsetFraction + 3f) % 3f
-        } else {
-            pagerState.currentPage + pagerState.currentPageOffsetFraction
-        }
-    }
+    val pagePosition: () -> Float = rememberVirtualPagePosition(
+        currentPage = { pagerState.currentPage },
+        offsetFraction = { pagerState.currentPageOffsetFraction },
+        pageCount = pages.size,
+        endless = infiniteScroll,
+    )
     val hazeState = rememberHazeState()
     val screenHazeState = rememberHazeState()
     var showGridSizeDialog by remember { mutableStateOf(false) }
@@ -832,8 +869,8 @@ fun LauncherScreen(
             onAppDrawerVisibilityChange(false)
         } else {
             val current = pagerState.currentPage
-            val home = LauncherViewModel.HOME_PAGE_INDEX
-            val target = if (infiniteScroll) current - current.mod(3) + home else home
+            val home = homePageIndex
+            val target = if (infiniteScroll) current - current.mod(pages.size) + home else home
             if (target != current) {
                 scope.launch {
                     if (kotlin.math.abs(target - current) > MAX_ANIMATED_PAGE_JUMP) {
@@ -871,21 +908,20 @@ fun LauncherScreen(
         label = "blurProgress"
     )
 
+    val mediaIndex = pages.indexOfFirst { it == HomePage.Media }
     val mediaProgress: () -> Float = {
-        if (showBootWelcome) 0f
-        else {
-            val q = pagePosition()
-            val distance = minOf(q, 3f - q)
-            (1f - distance).coerceIn(0f, 1f)
-        }
+        if (showBootWelcome || mediaIndex < 0) 0f
+        else cardProgress(pagePosition(), mediaIndex, pages.size)
     }
 
+    val pageTypes = remember(pages) { pages.map { it.type } }
+    val currentPosition by rememberUpdatedState(pagePosition)
     val blurAvailable = rememberBlurAvailable() && blurSetting && !showBootWelcome
-    val windowBlurRadiusPx by remember(showBootWelcome) {
+    val windowBlurRadiusPx by remember(showBootWelcome, pageTypes, pagePosition) {
         derivedStateOf {
-            val mediaBlur = (2f * mediaProgress()).coerceIn(0f, 1f)
-            val p = appDrawerBlurProgress.coerceAtLeast(mediaBlur)
-            ((30 * p).toInt() / 6) * 6
+            val pageBlur = wallpaperBlurFraction(currentPosition(), pageTypes)
+            val p = appDrawerBlurProgress.coerceAtLeast(pageBlur).coerceIn(0f, 1f)
+            ((BlurRadius * p).toInt() / 6) * 6
         }
     }
 
@@ -953,12 +989,20 @@ fun LauncherScreen(
                             userScrollEnabled = !dragDropState.isDragging
                         ) { physicalPage ->
 
-                            when (physicalPage.mod(3)) {
-                                0 -> Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .zIndex(1f)
-                                ) {
+                            val virtualPage = physicalPage.mod(pages.size)
+                            val page = pages[virtualPage]
+                            val isCurrent = physicalPage == pagerState.currentPage
+                            val motion = Modifier
+                                .fillMaxSize()
+                                .pageMotion(
+                                    pagePosition = pagePosition,
+                                    pageIndex = physicalPage,
+                                    type = page.type,
+                                    pageCount = pages.size,
+                                )
+
+                            when (page) {
+                                HomePage.Media -> Box(motion) {
                                     MediaPage(
                                         mediaState = viewModel.mediaState,
                                         progress = mediaProgress,
@@ -966,7 +1010,7 @@ fun LauncherScreen(
                                         isDarkTheme = isDarkTheme,
                                         isDockVisible = !isDockHiddenByMediaPage,
                                         dockSizeScale = dockSizeScale,
-                                        isVisible = pagerState.currentPage.mod(3) == 0,
+                                        isVisible = isCurrent,
                                         onOpenSettings = { viewModel.openNotificationAccessSettings() },
                                         onTogglePlayPause = { viewModel.togglePlayPause() },
                                         onSkipNext = { viewModel.skipNext() },
@@ -974,19 +1018,8 @@ fun LauncherScreen(
                                         onSeek = { viewModel.seekTo(it) },
                                     )
                                 }
-                                1 -> Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .zIndex(0f)
-                                        .clipToBounds()
-                                        .graphicsLayer {
-                                            val p = (1f - pagePosition()).coerceIn(0f, 1f)
-                                            translationX = -0.25f * size.width * p
-                                            scaleX = 1f - 0.06f * p
-                                            scaleY = 1f - 0.06f * p
-                                            alpha = 1f - p
-                                        }
-                                ) {
+
+                                HomePage.Notifications -> Box(motion) {
                                     NotificationPage(
                                         viewModel = viewModel,
                                         notificationCount = notificationCount,
@@ -1010,23 +1043,8 @@ fun LauncherScreen(
                                         onContentShiftChanged = { notificationShift = it }
                                     )
                                 }
-                                2 -> Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .zIndex(0f)
-                                        .clipToBounds()
-                                        .graphicsLayer {
-                                            val p = if (infiniteScroll) {
-                                                pagePosition().let { q -> (q - 2f).coerceIn(0f, 1f) }
-                                            } else {
-                                                0f
-                                            }
-                                            translationX = 0.25f * size.width * p
-                                            scaleX = 1f - 0.06f * p
-                                            scaleY = 1f - 0.06f * p
-                                            alpha = 1f - p
-                                        }
-                                ) {
+
+                                HomePage.Widgets -> Box(motion) {
                                     val ownsWidgetViews = !infiniteScroll ||
                                         kotlin.math.abs(physicalPage - pagerState.currentPage) <= 1
                                     WidgetPage(
@@ -1053,6 +1071,7 @@ fun LauncherScreen(
                             viewModel = viewModel,
                             apps = apps,
                             recentlyOpened = recentlyOpened,
+                            suggestedApps = suggestedApps,
                             keyDispatcher = keyDispatcher,
                             containerColor = if (blurAvailable) {
                                 val lerp = if (isDarkTheme) 0.5f else 0.15f
@@ -1096,10 +1115,9 @@ fun LauncherScreen(
 
                 val shouldAnimateDockOff = !hideDockScrollingOnlySmall || isLandscape || isSmallDevice
 
-                // Compare the real page; with looping on, the raw index also carries the repeat number.
-                val currentRealPage = pagerState.currentPage.mod(3)
-                val isOnWidgetPage = currentRealPage == 2
-                val isOnMediaPage = currentRealPage == 0
+                val currentRealPage = pages[pagerState.currentPage.mod(pages.size)]
+                val isOnWidgetPage = currentRealPage == HomePage.Widgets
+                val isOnMediaPage = currentRealPage == HomePage.Media
 
                 val isDockHiddenByPage = (isOnWidgetPage && isDockHiddenByWidgetPage) || (isOnMediaPage && isDockHiddenByMediaPage)
                 val isDockHiddenByAppDrawer = hideDockInAppDrawer && isAppDrawerVisible && !dragDropState.isDragging
@@ -1279,11 +1297,11 @@ fun LauncherScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(999f)
-                        .pointerInput(Unit) {} // Consume all touches
+                        .pointerInput(Unit) {}
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) {} // Secondary touch blocking
+                        ) {}
                 ) {
                     Box(modifier = Modifier.fillMaxSize().alpha(backgroundAlpha.value)) {
                         AnimatedGradientBackground(modifier = Modifier.fillMaxSize()) {}

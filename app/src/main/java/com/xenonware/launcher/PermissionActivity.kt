@@ -37,6 +37,7 @@ import com.xenonware.launcher.ui.theme.XenonTheme
 import com.xenonware.launcher.util.AccessibilityUtils
 import com.xenonware.launcher.util.FontAxes
 import com.xenonware.launcher.util.FontType
+import com.xenonware.launcher.util.UsageAccessUtils
 import com.xenonware.launcher.util.createCustomFontFamily
 
 class PermissionActivity : BasePermissionActivity() {
@@ -237,6 +238,27 @@ class PermissionActivity : BasePermissionActivity() {
                     data = "package:${it.packageName}".toUri()
                 }
                 startActivity(intent)
+            }
+        ))
+
+        // Usage Access (app suggestions)
+        add(PermissionItem(
+            name = getString(R.string.usage_access),
+            description = if (AccessibilityUtils.isAccessibilityRestricted(this@PermissionActivity))
+                getString(R.string.usage_access_restricted_description)
+            else
+                getString(R.string.usage_access_description),
+            isGranted = {
+                val granted = UsageAccessUtils.hasUsageAccess(it)
+                if (!granted) currentPermissionName.value = getString(R.string.usage_access)
+                granted
+            },
+            request = { context ->
+                UsageAccessUtils.requestUsageAccess(context)
+            },
+            guideText = getString(R.string.usage_access_guide),
+            onInfoClick = {
+                AccessibilityUtils.openAppInfo(it)
             }
         ))
 

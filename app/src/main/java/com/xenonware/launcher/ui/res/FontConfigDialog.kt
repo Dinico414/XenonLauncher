@@ -161,8 +161,6 @@ fun FontConfigDialog(
                 FontAxes.serializeSettings(googleSansMap.toMap())
             )
         },
-        actionButton1Text = stringResource(R.string.cancel),
-        onActionButton1Click = onDismiss,
         contentManagesScrolling = true,
         externalShowTopDivider = showTopDivider,
         externalShowBottomDivider = showBottomDivider
@@ -322,8 +320,6 @@ private fun FontAxesAdjustmentDialog(
             parentMap.putAll(localMap)
             onDismiss()
         },
-        actionButton1Text = stringResource(R.string.cancel),
-        onActionButton1Click = onDismiss,
         contentManagesScrolling = true,
         externalShowTopDivider = showTopDivider,
         externalShowBottomDivider = showBottomDivider

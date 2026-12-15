@@ -127,6 +127,8 @@ class CustomizationActivity : ComponentActivity() {
         settingsViewModel.updateCurrentLanguage()
 
         settingsViewModel.refreshThemeState()
+        // Usage access is granted on a system screen, so the state may have changed while away.
+        settingsViewModel.refreshUsageAccess()
         themePreferenceState = sharedPreferenceManager.theme
         blackedOutModeState = sharedPreferenceManager.blackedOutModeEnabled
         coverThemeEnabledState = sharedPreferenceManager.coverThemeEnabled

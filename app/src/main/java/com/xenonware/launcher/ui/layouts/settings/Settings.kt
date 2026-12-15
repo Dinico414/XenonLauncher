@@ -53,6 +53,7 @@ import com.xenon.mylibrary.values.NoSpacing
 import com.xenonware.launcher.BuildConfig
 import com.xenonware.launcher.R
 import com.xenonware.launcher.model.FabAction
+import com.xenonware.launcher.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.launcher.presentation.sign_in.SignInState
 import com.xenonware.launcher.ui.res.BackupRestoreDialog
 import com.xenonware.launcher.ui.res.CalendarSelectionDialog
@@ -77,13 +78,14 @@ import dev.chrisbanes.haze.rememberHazeState
 fun Settings(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel,
+    layoutType: LayoutType,
+    isLandscape: Boolean,
     onNavigateToDeveloperOptions: () -> Unit,
     state: SignInState,
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     onConfirmSignOut: () -> Unit,
-    layoutType: LayoutType,
-    isLandscape: Boolean,
+    googleAuthUiClient: GoogleAuthUiClient,
     appSize: IntSize,
 ) {
     DeviceConfigProvider(appSize = appSize) {
@@ -213,19 +215,20 @@ fun Settings(
                     )
             ) {
                 SettingsItems(
+                    onConfigShortcut = { viewModel.setConfigShortcut(it) },
+                    mainContextFont = mainFont,
+                    subContextFont = subFont,
                     viewModel = viewModel,
                     currentThemeTitle = currentThemeTitle,
                     applyCoverTheme = applyCoverTheme,
                     coverThemeEnabled = coverThemeEnabled,
                     currentLanguage = currentLanguage,
                     appVersion = appVersion,
-                    state = state,
                     onNavigateToDeveloperOptions = onNavigateToDeveloperOptions,
+                    state = state,
                     onSignInClick = onSignInClick,
                     onSignOutClick = onSignOutClick,
-                    onConfigShortcut = { viewModel.setConfigShortcut(it) },
-                    mainContextFont = mainFont,
-                    subContextFont = subFont
+                    googleAuthUiClient = googleAuthUiClient
                 )
             }
         }

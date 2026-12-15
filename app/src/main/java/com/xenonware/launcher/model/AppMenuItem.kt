@@ -5,10 +5,13 @@ enum class AppMenuItem(val id: String) {
     APP_INFO("app_info"),
     EDIT("edit"),
     HIDE("hide"),
-    SPLIT_SCREEN("split_screen");
+    SPLIT_SCREEN("split_screen"),
+    DISMISS_SUGGESTION("dismiss_suggestion");
 
     companion object {
         fun fromId(id: String): AppMenuItem? = entries.find { it.id == id }
-        val DEFAULT_ORDER = listOf(UNINSTALL, APP_INFO, EDIT, HIDE, SPLIT_SCREEN)
+
+        val DEFAULT_ORDER =
+            listOf(UNINSTALL, APP_INFO, EDIT, HIDE, SPLIT_SCREEN, DISMISS_SUGGESTION)
     }
 }

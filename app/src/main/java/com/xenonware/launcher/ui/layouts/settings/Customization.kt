@@ -34,6 +34,7 @@ import com.xenon.mylibrary.values.MediumPadding
 import com.xenon.mylibrary.values.NoSpacing
 import com.xenonware.launcher.R
 import com.xenonware.launcher.model.FabAction
+import com.xenonware.launcher.pages.PageOrderDialog
 import com.xenonware.launcher.ui.res.AppMenuOrderDialog
 import com.xenonware.launcher.ui.res.FabActionConfigDialog
 import com.xenonware.launcher.ui.res.FontConfigDialog
@@ -154,7 +155,9 @@ fun CustomizationLayout(
         val showNotificationMessageDialog by viewModel.showNotificationMessageDialog.collectAsState()
         val notificationMessageType by viewModel.notificationMessageType.collectAsState()
 
-        val isAnyDialogOpen = showFontConfigDialog || showAppMenuOrderDialog ||
+        val showPageOrderDialog by viewModel.showPageOrderDialog.collectAsState()
+
+        val isAnyDialogOpen = showFontConfigDialog || showAppMenuOrderDialog || showPageOrderDialog ||
                 showNotificationMessageDialog || showGlobalIconPackDialog || showHiddenAppsDialog ||
                 showVisualizerConfigDialog ||
                 showFabConfigMode != FabConfigMode.NONE
@@ -195,6 +198,18 @@ fun CustomizationLayout(
                     viewModel.setRobotoFlexSettings(roboto)
                     viewModel.setGoogleSansFlexSettings(googleSans)
                     viewModel.setShowFontConfigDialog(false)
+                }
+            )
+        }
+
+        if (showPageOrderDialog) {
+            val pageRegistry by viewModel.pageRegistry.collectAsState()
+            PageOrderDialog(
+                registry = pageRegistry,
+                onDismiss = { viewModel.setShowPageOrderDialog(false) },
+                onSave = { order, enabledIds, homeId ->
+                    viewModel.applyPageOrder(order, enabledIds, homeId)
+                    viewModel.setShowPageOrderDialog(false)
                 }
             )
         }

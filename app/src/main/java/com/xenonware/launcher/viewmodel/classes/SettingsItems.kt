@@ -2,10 +2,9 @@ package com.xenonware.launcher.viewmodel.classes
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,6 +34,7 @@ import com.xenon.mylibrary.res.resolved
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenonware.launcher.CustomizationActivity
 import com.xenonware.launcher.R.string
+import com.xenonware.launcher.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.launcher.presentation.sign_in.SignInState
 import com.xenonware.launcher.viewmodel.LauncherViewModel
 import com.xenonware.launcher.viewmodel.SettingsViewModel
@@ -47,21 +47,31 @@ fun SettingsItems(
     coverThemeEnabled: Boolean,
     currentLanguage: String,
     appVersion: String,
+    onNavigateToDeveloperOptions: () -> Unit,
     state: SignInState,
+    googleAuthUiClient: GoogleAuthUiClient,
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
-    onNavigateToDeveloperOptions: () -> Unit,
     onConfigShortcut: (LauncherViewModel.ShortcutType) -> Unit,
     mainContextFont: FontFamily = QuicksandTitleVariable,
     subContextFont: FontFamily? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val blackedOutEnabled by viewModel.blackedOutModeEnabled.collectAsState()
+    val developerModeEnabled by viewModel.developerModeEnabled.collectAsState()
+    val userData by lazy { googleAuthUiClient.getSignedInUser() }
 
-    val settingsDefaults = LocalSettingsDefaults.current.resolved()
-    val tileSubtitleColor = settingsDefaults.tileSubtitleColor
+    val (_, _, _, outerGroupSpacing, _, _, tileSubtitleColor) =
+        LocalSettingsDefaults.current.resolved()
 
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    val blurEnabled by viewModel.blurEnabled.collectAsState()
+    val isAccessibilityRestricted by viewModel.isAccessibilityRestricted.collectAsState()
+    val timeShortcut by viewModel.timeShortcut.collectAsState()
+    val dateShortcut by viewModel.dateShortcut.collectAsState()
+    val weatherShortcut by viewModel.weatherShortcut.collectAsState()
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -74,16 +84,6 @@ fun SettingsItems(
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
-    
-    val blackedOutEnabled by viewModel.blackedOutModeEnabled.collectAsState()
-    val blurEnabled by viewModel.blurEnabled.collectAsState()
-    val developerModeEnabled by viewModel.developerModeEnabled.collectAsState()
-    val isAccessibilityRestricted by viewModel.isAccessibilityRestricted.collectAsState()
-    val timeShortcut by viewModel.timeShortcut.collectAsState()
-    val dateShortcut by viewModel.dateShortcut.collectAsState()
-    val weatherShortcut by viewModel.weatherShortcut.collectAsState()
-    
-    val userData = state.userData
 
     LaunchedEffect(key1 = state.signInError) {
         state.signInError?.let { error ->
@@ -91,8 +91,10 @@ fun SettingsItems(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(outerGroupSpacing),
+    ) {
         // --- ACCOUNT ---
         SettingsGroup {
             item {
@@ -110,8 +112,6 @@ fun SettingsItems(
                 )
             }
         }
-
-        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
 
         // --- permission ---
         val isDefault = viewModel.isDefaultLauncher(context)
@@ -151,8 +151,6 @@ fun SettingsItems(
                     )
                 }
             }
-
-            Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
         } else {
             SettingsGroup {
                 item {
@@ -179,8 +177,6 @@ fun SettingsItems(
                     )
                 }
             }
-
-            Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
         }
 
         // --- theming ---
@@ -233,8 +229,6 @@ fun SettingsItems(
             }
         }
 
-        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
-
         // --- Language ---
         SettingsGroup {
             item {
@@ -248,8 +242,6 @@ fun SettingsItems(
                 )
             }
         }
-
-        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
 
         // --- At a Glance & Notification Manager ---
         SettingsGroup {
@@ -275,8 +267,6 @@ fun SettingsItems(
             }
         }
 
-        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
-
         // --- Customization ---
         SettingsGroup {
             item {
@@ -293,8 +283,6 @@ fun SettingsItems(
                 )
             }
         }
-
-        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
 
         // --- shortcuts ---
         SettingsGroup {
@@ -329,8 +317,6 @@ fun SettingsItems(
                 )
             }
         }
-
-        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
 
         // --- system ---
         SettingsGroup {
@@ -391,8 +377,6 @@ fun SettingsItems(
             }
         }
 
-        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
-
         SettingsGroup {
             item {
                 SettingsTile(
@@ -412,8 +396,6 @@ fun SettingsItems(
 
         // --- dev ---
         if (developerModeEnabled) {
-            Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
-
             SettingsGroup {
                 item {
                     SettingsTile(

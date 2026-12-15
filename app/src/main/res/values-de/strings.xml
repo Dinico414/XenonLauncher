@@ -40,6 +40,15 @@
     <string name="infinite_scroll_description">Von der letzten auf die erste Seite springen, statt an den Enden zu stoppen.</string>
     <string name="show_hidden_apps">Versteckte Apps anzeigen</string>
     <string name="show_hidden_apps_description">Versteckte Apps in Suchergebnissen anzeigen.</string>
+    <string name="usage_access">Nutzungszugriff</string>
+    <string name="usage_access_description">Empfohlene Apps danach sortieren, wie oft und wann du sie wirklich nutzt.</string>
+    <string name="usage_access_restricted_description">Der Nutzungszugriff ist f\u00fcr diese App gesperrt. \u00d6ffne die App-Infos, um ihn zu erlauben.</string>
+    <string name="usage_access_guide">Wird f\u00fcr App-Vorschl\u00e4ge ben\u00f6tigt. W\u00e4hle Xenon Launcher und aktiviere \u201eNutzungszugriff zulassen\u201c.</string>
+    <string name="app_suggestions">App-Vorschl\u00e4ge</string>
+    <string name="app_suggestions_description">Apps anhand deiner Nutzung und der Tageszeit vorschlagen.</string>
+    <string name="app_suggestions_needs_usage_access">Erteile den Nutzungszugriff, um Vorschl\u00e4ge zu aktivieren.</string>
+    <string name="app_suggestions_disabled">Vorschl\u00e4ge sind aus. Es werden nur zuletzt verwendete Apps angezeigt.</string>
+    <string name="dismiss_suggestion">Vorschlag ausblenden</string>
     <string name="media">Medien</string>
     <string name="time">Zeit</string>
     <string name="date">Datum</string>
@@ -347,8 +356,8 @@
     <string name="show_mute_notifications_description">Stumme Benachrichtigungen in die Liste aufnehmen</string>
     <string name="show_permanent_notifications">Permanente Benachrichtigungen anzeigen\n(Experimentell)</string>
     <string name="show_permanent_notifications_description">Laufende/permanente Systembenachrichtigungen anzeigen</string>
-    <string name="experimental_disable_grouping">Gruppierung deaktivieren</string>
-    <string name="experimental_disable_grouping_description">Verhindert, dass Benachrichtigungen nach App gruppiert werden</string>
+    <string name="disable_grouping">Gruppierung deaktivieren</string>
+    <string name="disable_grouping_description">Verhindert, dass Benachrichtigungen nach App gruppiert werden</string>
     <string name="notification_delete_single_press">Kurzes Drücken zum Löschen</string>
     <string name="notification_delete_single_press_description">Alle Benachrichtigungen mit kurzem statt langem Drücken löschen</string>
     <string name="notification_image_size">Benachrichtigungsbildgröße</string>

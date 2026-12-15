@@ -33,6 +33,8 @@ import android.provider.CalendarContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
+import android.provider.Telephony
+import android.telecom.TelecomManager
 import android.util.Log
 import android.util.Size
 import androidx.compose.ui.graphics.Color
@@ -49,6 +51,11 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import com.xenonware.launcher.R
 import com.xenonware.launcher.SplitScreenPickerActivity
 import com.xenonware.launcher.accessibility.XenonAccessibilityService
+import com.xenonware.launcher.data.AppPrediction
+import com.xenonware.launcher.data.AppPredictionEngine
+import com.xenonware.launcher.data.AppUsageRepository
+import com.xenonware.launcher.data.DismissDuration
+import com.xenonware.launcher.data.DismissedPrediction
 import com.xenonware.launcher.data.LauncherCache
 import com.xenonware.launcher.data.SharedPreferenceManager
 import com.xenonware.launcher.media.MediaControllerManager
@@ -64,6 +71,7 @@ import com.xenonware.launcher.model.WidgetItem
 import com.xenonware.launcher.model.WidgetPickerItemData
 import com.xenonware.launcher.notification.NotificationManager
 import com.xenonware.launcher.notification.XenonNotificationService
+import com.xenonware.launcher.pages.PageRegistry
 import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.util.AppDrawerGridSize
 import com.xenonware.launcher.util.AudioSpectrumAnalyzer
@@ -75,7 +83,7 @@ import com.xenonware.launcher.util.loadIconFromPack
 import com.xenonware.launcher.util.matches
 import com.xenonware.launcher.util.matchesSearch
 import com.xenonware.launcher.util.normalizeIcon
-import com.xenonware.launcher.util.quantizeAppIconSizeScale
+import com.xenonware.launcher.util.orderedDefaultDockPackages
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -91,8 +99,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -114,7 +126,7 @@ data class WeatherState(
     val condition: String,
     val maxTemp: String? = null,
     val minTemp: String? = null,
-    val dailyCondition: String? = null
+    val dailyCondition: String? = null,
 )
 
 data class CalendarInfo(
@@ -124,7 +136,7 @@ data class CalendarInfo(
     val accountName: String,
     val syncEvents: Boolean = true,
     val visible: Boolean = true,
-    val accountType: String = ""
+    val accountType: String = "",
 )
 
 data class CalendarEvent(
@@ -135,13 +147,13 @@ data class CalendarEvent(
     val location: String?,
     val isAllDay: Boolean,
     val calendarId: String,
-    val color: Int? = null
+    val color: Int? = null,
 )
 
 data class UnpinnedAppEvent(
     val appKey: String,
     val appLabel: String,
-    val originalIndex: Int
+    val originalIndex: Int,
 )
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -153,12 +165,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
 
+        private const val SUGGESTION_LIMIT = 8
+        private const val SUGGESTION_CANDIDATE_LIMIT = 20
+        private const val SUGGESTION_REFRESH_INTERVAL_MS = 10L * 60 * 1000
+
         private const val LOCATION_MAX_AGE_MS = 30L * 60 * 1000
         private const val LOCATION_FIX_TIMEOUT_MS = 10_000L
 
         private const val WEATHER_TTL_MS = 15L * 60 * 1000
 
         private const val PACKAGE_EVENT_DEBOUNCE_MS = 500L
+
+        private const val RESOLVER_PACKAGE = "android"
 
         private const val CALENDAR_DEBOUNCE_MS = 250L
 
@@ -216,6 +234,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
+            "app_suggestions_enabled" -> {
+                _appSuggestionsEnabled.value = prefManager.appSuggestionsEnabled
+                refreshSuggestions(force = true)
+            }
             "is_grid_layout" -> _isGridLayout.value = prefManager.isGridLayout
             "app_drawer_grid_size" -> _appDrawerGridSize.value = AppDrawerGridSize.fromId(prefManager.appDrawerGridSize)
             "app_icon_size_scale" -> _appIconSizeScale.value = prefManager.appIconSizeScale
@@ -300,7 +322,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             "notification_indicator_type" -> _notificationIndicatorType.value = prefManager.notificationIndicatorType
             "notification_message_type" -> _notificationMessageType.value = prefManager.notificationMessageType
             "temp_unit" -> {
-                // Unit changed: the cached reading is stale, refetch right away
                 viewModelScope.launch { updateWeatherOnce() }
             }
             "font_type" -> _fontType.value = prefManager.fontType
@@ -363,6 +384,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _recentlyOpened = MutableStateFlow<List<AppInfo>>(emptyList())
     val recentlyOpened: StateFlow<List<AppInfo>> = _recentlyOpened
+
+    private val _suggestedApps = MutableStateFlow<List<AppInfo>>(emptyList())
+    val suggestedApps: StateFlow<List<AppInfo>> = _suggestedApps
+
+    private val appUsageRepository = AppUsageRepository(application, prefManager)
+    private val predictionEngine = AppPredictionEngine()
+
+    private var suggestionsJob: Job? = null
+
+    @Volatile
+    private var usageAccessGranted: Boolean = appUsageRepository.hasUsageAccess()
+
+    /** Whether the user has granted "Usage access", which app suggestions depend on. */
+    val hasUsageAccess: Boolean
+        get() = usageAccessGranted
+
+    private val _appSuggestionsEnabled = MutableStateFlow(prefManager.appSuggestionsEnabled)
+    val appSuggestionsEnabled: StateFlow<Boolean> = _appSuggestionsEnabled
+
+    private val suggestionsJson = Json { ignoreUnknownKeys = true }
 
     private val _isLandscape = MutableStateFlow(false)
     val isLandscape: StateFlow<Boolean> = _isLandscape
@@ -449,6 +490,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _infiniteScroll = MutableStateFlow(prefManager.infiniteScroll)
     val infiniteScroll: StateFlow<Boolean> = _infiniteScroll
+
+    private val _pageRegistry = MutableStateFlow(PageRegistry.build(prefManager))
+
+    val pageRegistry: StateFlow<PageRegistry> = _pageRegistry
+
+    fun refreshPageRegistry() {
+        _pageRegistry.value = PageRegistry.build(prefManager)
+    }
 
     private val _dockSizeScale = MutableStateFlow(prefManager.dockSizeScale)
     val dockSizeScale: StateFlow<Float> = _dockSizeScale
@@ -596,19 +645,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val pkg = intent?.data?.schemeSpecificPart
             val replacing = intent?.getBooleanExtra(Intent.EXTRA_REPLACING, false) == true
 
-            // A real uninstall (not the REMOVED half of an update): drop it from every list
-            // right now, in foreground and background alike. It's only a list filter.
             if (intent?.action == Intent.ACTION_PACKAGE_REMOVED && !replacing && pkg != null) {
                 removePackageNow(pkg)
             }
 
-            // Everything else (installs, updates, enabled/disabled components) needs a rescan.
-            // In background nobody sees the drawer: just remember to rescan on return.
             if (_isForeground.value) loadApps(PACKAGE_EVENT_DEBOUNCE_MS) else appsDirty = true
         }
     }
 
-    /** Registered only while in foreground (battery broadcasts fire very often). */
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -664,11 +708,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _replyingNotificationKey.value = key
     }
 
-    /**
-     * Minute precision on purpose: StateFlow drops equal values, so the whole launcher UI
-     * (which collects this at the top of setContent) recomposes once a minute instead of
-     * every second. The UI only shows HH:mm anyway.
-     */
     private val _currentTime = MutableStateFlow(nowToMinute())
     val currentTime: StateFlow<LocalDateTime> = _currentTime
 
@@ -728,9 +767,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun onHomePressed(currentPage: Int) {
         viewModelScope.launch {
             _isAppDrawerVisible.value = false
-            if (currentPage != HOME_PAGE_INDEX) {
+            val home = _pageRegistry.value.homeIndex
+            if (currentPage != home) {
                 delay(100.milliseconds)
-                _navigationEvents.emit(HOME_PAGE_INDEX)
+                _navigationEvents.emit(home)
             }
         }
     }
@@ -783,7 +823,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun finishInitialization() {
         if (!initialized.compareAndSet(false, true)) return
 
-        loadApps()          // paints the disk cache first, then rescans
+        loadApps()
         loadWidgets()
         loadInstalledWidgets()
         startMediaUpdates()
@@ -805,7 +845,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             torchCallback = callback
         } catch (_: Exception) {}
 
-        // Always-on receivers: cheap and rare
         val packageFilter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -816,7 +855,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         application.registerReceiver(alarmReceiver, IntentFilter(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED))
         application.registerComponentCallbacks(configCallbacks)
 
-        // If onStart already happened before init finished, catch up
         if (_isForeground.value) registerForegroundReceivers()
     }
 
@@ -840,16 +878,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 appsDirty = false
                 loadApps()
             }
-            // The permission may have been granted in PermissionActivity or the system settings
             _audioPermissionGranted.value = hasAudioPermission()
             syncAudioAnalyzer()
+            refreshSuggestions()
         } else {
             unregisterForegroundReceivers()
-            // No FFT capture while the launcher is invisible
             viewModelScope.launch(Dispatchers.IO) {
                 audioAnalyzer.stop()
             }
-            // Stop whatever is still queued; it would only update an invisible UI
             calendarJob?.cancel()
             searchJob?.cancel()
         }
@@ -859,7 +895,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (foregroundReceiversRegistered || !initialized.get()) return
         val application = getApplication<Application>()
 
-        // Sticky broadcast: registering immediately delivers the current battery state
         application.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
 
         val timeFilter = IntentFilter().apply {
@@ -919,7 +954,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         else -> Locale.getDefault().country != "US"
     }
 
-    /** A cached reading is only valid for the unit and language it was made with. */
     private fun currentWeatherKey(): String =
         "${if (isMetric()) "C" else "F"}|${Locale.getDefault().language}"
 
@@ -928,7 +962,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         weatherJob = viewModelScope.launch {
             var failures = 0
             while (true) {
-                // No network, no GPS while the launcher isn't visible
                 _isForeground.first { it }
 
                 val age = System.currentTimeMillis() - lastWeatherFetch
@@ -999,7 +1032,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val minTempValue = daily.getJSONArray("temperature_2m_min").getDouble(0).roundToInt()
                 val dailyCode = daily.getJSONArray("weather_code").getInt(0)
 
-                // Midday code for the "today" summary when hourly is present, else the daily code
                 val middayCode = json.optJSONObject("hourly")
                     ?.optJSONArray("weather_code")
                     ?.let { if (it.length() > 12) it.optInt(12, dailyCode) else dailyCode }
@@ -1094,7 +1126,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val hasCoarse = ContextCompat.checkSelfPermission(
             context, Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
-        if (!hasFine && !hasCoarse) return null // open-meteo needs coordinates: no permission, no weather
+        if (!hasFine && !hasCoarse) return null
 
         val last = withTimeoutOrNull(3_000L.milliseconds) {
             suspendCancellableCoroutine { cont ->
@@ -1251,7 +1283,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             if (debounceMs > 0) delay(debounceMs.milliseconds)
             val context = getApplication<Application>()
 
-            // 1) Instant paint after process death
             if (appMemCache.isEmpty()) {
                 val restored = cache.loadApps()
                 restored.forEach { appMemCache[it.key] = it }
@@ -1260,7 +1291,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
             }
 
-            // 2) Rescan
             val pm = context.packageManager
             val launcherPackage = context.packageName
             val intent = Intent(Intent.ACTION_MAIN, null).apply {
@@ -1270,10 +1300,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val overrides = prefManager.getAppOverrides()
             val currentShape = _drawerIconShape.value
             val globalPack = _globalIconPack.value
-            // Parsing an icon pack's appfilter is expensive: only do it if an icon must be rebuilt
             val globalPackMap by lazy { globalPack?.let { getIconPackMap(context, it) } ?: emptyMap() }
 
-            // One binder call for every app's version instead of one per app
             @Suppress("DEPRECATION")
             val versions: Map<String, Long> = try {
                 pm.getInstalledPackages(0).associate { it.packageName to it.lastUpdateTime }
@@ -1282,7 +1310,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
 
             val settingsStamp = listOf(
-                "v6", // bump to force every icon (and its color) to be rebuilt once
+                "v6",
                 currentShape.name,
                 globalPack ?: "-",
                 globalPack?.let { versions[it] } ?: 0L,
@@ -1326,13 +1354,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 AppInfo(
                     name = originalLabel,
                     packageName = pkgName,
-                    // Rendered once into a fixed-size bitmap: cacheable, and toBitmap() in
-                    // the UI becomes free instead of redrawing on every recomposition
                     icon = finalIcon?.let { cache.rasterize(it) },
                     label = finalLabel,
                     isCustomized = isCustomized,
-                    // From the original icon, BEFORE flattening (flattening loses the
-                    // adaptive background layer and made X come out bright)
                     color = finalIcon?.let { computeAppColor(it) },
                     className = ri.activityInfo.name
                 )
@@ -1371,7 +1395,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
             publishApps(appList)
 
-            // Persist only what changed
             if (rebuilt.isNotEmpty() || removed.isNotEmpty()) {
                 rebuilt.forEach { cache.saveIcon(it.key, it.info.icon) }
                 removed.forEach { cache.deleteIcon(it) }
@@ -1400,7 +1423,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         lastConfigKey = key
         Log.d(TAG, "Configuration changed ($key); refreshing apps")
 
-        if (!initialized.get()) return // the first scan picks up the new config anyway
+        if (!initialized.get()) return
         if (_isForeground.value) loadApps() else appsDirty = true
 
         if (languageChanged) {
@@ -1429,21 +1452,84 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** StateFlow skips equal values, so republishing an unchanged list costs nothing. */
     private fun publishApps(appList: List<AppInfo>) {
         _allApps.value = appList
         _apps.value = appList.filter { it.packageName !in _hiddenApps.value }
         sharedApps.value = _apps.value
 
         val savedPinnedPkgs = prefManager.pinnedApps
-        _pinnedApps.value = savedPinnedPkgs.mapNotNull { key ->
+        if (savedPinnedPkgs.isEmpty()) {
+            seedDockWithDefaultApps()
+        } else {
+            markDockDefaultsSeeded()
+            _pinnedApps.value = resolvePinnedApps(savedPinnedPkgs, appList)
+        }
+        loadRecentlyOpened()
+        refreshSuggestions()
+    }
+
+    private fun resolvePinnedApps(savedPinnedPkgs: List<String>, appList: List<AppInfo>): List<AppInfo> =
+        savedPinnedPkgs.mapNotNull { key ->
             appList.find { app ->
                 val appKey = if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
                 appKey == key
             } ?: appList.find { it.packageName == key && it.className.isEmpty() }
             ?: appList.find { it.packageName == key } // Last resort fallback
         }
-        loadRecentlyOpened()
+
+    private fun appKeyOf(app: AppInfo): String =
+        if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
+
+    private fun seedDockWithDefaultApps() {
+        if (prefManager.dockDefaultsSeeded) return
+        if (_apps.value.isEmpty()) return
+
+        val visiblePackages = _apps.value.map { it.packageName }.toSet()
+        val seeded = resolveDefaultDockPackages()
+            .filter { it in visiblePackages }
+            .mapNotNull { pkg ->
+                _apps.value.find { it.packageName == pkg && it.className.isNotEmpty() }
+                    ?: _apps.value.find { it.packageName == pkg }
+            }
+
+        markDockDefaultsSeeded()
+        if (seeded.isEmpty()) return
+
+        _pinnedApps.value = seeded
+        prefManager.pinnedApps = seeded.map(::appKeyOf)
+    }
+
+    private fun markDockDefaultsSeeded() {
+        if (!prefManager.dockDefaultsSeeded) prefManager.dockDefaultsSeeded = true
+    }
+
+    private fun resolveDefaultDockPackages(): List<String> {
+        val context = getApplication<Application>()
+        val pm = context.packageManager
+
+        fun defaultFor(intent: Intent): String? = try {
+            pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName
+                ?.takeIf { it != context.packageName && it != RESOLVER_PACKAGE }
+        } catch (_: Exception) {
+            null
+        }
+
+        val dialer = try {
+            (context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager)
+                ?.defaultDialerPackage
+        } catch (_: Exception) {
+            null
+        }
+        val sms = try {
+            Telephony.Sms.getDefaultSmsPackage(context)
+        } catch (_: Exception) {
+            null
+        }
+        val browser = defaultFor(Intent(Intent.ACTION_VIEW, "http://".toUri()))
+        val camera = defaultFor(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
+
+        return orderedDefaultDockPackages(dialer, sms, browser, camera)
     }
 
     fun updateAppOverride(key: String, override: AppOverride) {
@@ -1504,6 +1590,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         prefManager.appUsage = filteredEntries.joinToString(",")
         loadRecentlyOpened()
+        // Our own launch is the most reliable signal there is, so do not wait for the system
+        // event log to catch up before the row reflects it.
+        refreshSuggestions(force = true)
     }
 
     private fun loadRecentlyOpened() {
@@ -1527,8 +1616,130 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _recentlyOpened.value = recentApps.mapNotNull { byKey[it] ?: _apps.value.find { app -> app.packageName == it } }
     }
 
+    /**
+     * Recomputes the suggested-app row from device usage history.
+     *
+     * Rescans at most once per [minIntervalMillis] unless [force] is set, so this is cheap to call
+     * on resume and after every launch.
+     */
+    fun refreshSuggestions(
+        force: Boolean = false,
+        minIntervalMillis: Long = SUGGESTION_REFRESH_INTERVAL_MS,
+    ) {
+        if (!_appSuggestionsEnabled.value) {
+            _suggestedApps.value = emptyList()
+            return
+        }
+        suggestionsJob?.cancel()
+        suggestionsJob = viewModelScope.launch(Dispatchers.IO) {
+            usageAccessGranted = appUsageRepository.hasUsageAccess()
+            val now = System.currentTimeMillis()
+            val wanted = if (usageAccessGranted) {
+                resolvePredictions(
+                    predictionEngine.predict(
+                        usage = appUsageRepository.loadUsage(force = force, minIntervalMillis = minIntervalMillis),
+                        nowMillis = now,
+                        limit = SUGGESTION_CANDIDATE_LIMIT,
+                        dismissed = loadActiveDismissals(now),
+                    )
+                )
+            } else {
+                emptyList()
+            }
+
+            // Over-fetch above and trim here, so apps that are hidden or uninstalled never leave
+            // a gap in the row.
+            _suggestedApps.value = wanted.take(SUGGESTION_LIMIT)
+        }
+    }
+
+    /**
+     * Suppresses an app in the suggestion row for [duration].
+     *
+     * Launcher3 exposes this as "Dismiss suggestion" on the long-press menu: without it the row is
+     * a black box the user cannot correct, and an app that gets suggested but never opened will
+     * keep coming back forever.
+     */
+    fun dismissSuggestion(packageName: String, duration: DismissDuration) {
+        val now = System.currentTimeMillis()
+        val expiresAt = when (duration) {
+            // Outlasts the current hour bucket the prediction was drawn from, but not the whole day.
+            DismissDuration.CURRENT_HOUR -> startOfNextHour(now)
+            DismissDuration.TODAY -> startOfTomorrow(now)
+            DismissDuration.ALWAYS -> Long.MAX_VALUE
+        }
+
+        val current = loadActiveDismissals(now)
+            .filterNot { it.packageName == packageName }
+            .toMutableList()
+        current.add(DismissedPrediction(packageName, now, expiresAt))
+        saveDismissals(current)
+
+        _suggestedApps.value = _suggestedApps.value.filterNot { it.packageName == packageName }
+        refreshSuggestions(force = true)
+    }
+
+    /** Clears every dismissal, letting previously suppressed apps compete for a slot again. */
+    fun resetSuggestionDismissals() {
+        prefManager.dismissedPredictions = ""
+        refreshSuggestions(force = true)
+    }
+
+    fun suggestionDismissalCount(): Int =
+        loadActiveDismissals(System.currentTimeMillis()).size
+
+    private fun loadActiveDismissals(nowMillis: Long): List<DismissedPrediction> {
+        val raw = prefManager.dismissedPredictions
+        if (raw.isBlank()) return emptyList()
+        return try {
+            suggestionsJson.decodeFromString<List<DismissedPrediction>>(raw)
+                .filter { it.isActive(nowMillis) }
+        } catch (e: Exception) {
+            Log.w(TAG, "Discarding unreadable prediction dismissals", e)
+            emptyList()
+        }
+    }
+
+    private fun saveDismissals(dismissals: List<DismissedPrediction>) {
+        try {
+            prefManager.dismissedPredictions = suggestionsJson.encodeToString(dismissals)
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to persist prediction dismissals", e)
+        }
+    }
+
+    private fun startOfNextHour(nowMillis: Long): Long {
+        val zoned = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault())
+        return zoned.truncatedTo(ChronoUnit.HOURS).plusHours(1).toInstant().toEpochMilli()
+    }
+
+    private fun startOfTomorrow(nowMillis: Long): Long {
+        val zoned = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault())
+        return zoned.toLocalDate().plusDays(1).atStartOfDay(zoned.zone).toInstant().toEpochMilli()
+    }
+
+    private fun resolvePredictions(predictions: List<AppPrediction>): List<AppInfo> {
+        val apps = _apps.value
+        if (apps.isEmpty()) return emptyList()
+        val byPackage = apps.groupBy { it.packageName }
+        return predictions.mapNotNull { prediction ->
+            byPackage[prediction.packageName]?.minByOrNull { it.label.lowercase() }
+        }
+    }
+
+    fun setAppSuggestionsEnabled(enabled: Boolean) {
+        prefManager.appSuggestionsEnabled = enabled
+        _appSuggestionsEnabled.value = enabled
+        if (enabled) {
+            refreshSuggestions(force = true)
+        } else {
+            suggestionsJob?.cancel()
+            _suggestedApps.value = emptyList()
+        }
+    }
+
     private fun savePinnedApps() {
-        prefManager.pinnedApps = _pinnedApps.value.map { if (it.className.isNotEmpty()) "${it.packageName}/${it.className}" else it.packageName }
+        prefManager.pinnedApps = _pinnedApps.value.map(::appKeyOf)
     }
 
     fun launchApp(packageName: String, className: String = "") {
@@ -1571,7 +1782,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         if (!alreadyPinned && currentPinned.size >= 6) return
 
-        // Remove if already exists to avoid duplicates
         currentPinned.removeAll {
             val key = if (it.className.isNotEmpty()) "${it.packageName}/${it.className}" else it.packageName
             key == packageName
@@ -1619,13 +1829,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setAppDrawerGridSize(size: AppDrawerGridSize) {
         _appDrawerGridSize.value = size
         prefManager.appDrawerGridSize = size.id
-    }
-
-    /** Sets the drawer icon size, snapped to a slider step so the stored value and thumb agree. */
-    fun setAppIconSizeScale(scale: Float) {
-        val snapped = quantizeAppIconSizeScale(scale)
-        prefManager.appIconSizeScale = snapped
-        _appIconSizeScale.value = snapped
     }
 
     fun setOpenKeyboard(enabled: Boolean) {
@@ -1823,7 +2026,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
                 if (!name.matchesSearch(query)) continue
 
-                // Filter out directories
                 if (path != null && File(path).isDirectory) continue
 
                 val id = cursor.getLong(idIdx)
@@ -1914,7 +2116,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val height = parts[5].toIntOrNull() ?: 1
                 val type = if (parts.size > 6) parts[6] else "widget"
 
-                // Fix broken IDs (-1 or -2) for shortcuts
                 if (type == "shortcut" && id >= -2) {
                     id = nextShortcutId--
                 }
@@ -1932,7 +2133,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     shortcutIconRes = if (parts.size > 9) parts[9] else null
                 )
             } else if (parts.size == 5) {
-                // Backward compatibility
                 WidgetItem(
                     parts[0].toIntOrNull() ?: -1,
                     0,
@@ -1945,7 +2145,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }.filter { it.id != -1 || it.type == "shortcut" }
         _widgets.value = items
 
-        // If we fixed any IDs, save them back immediately
         if (layout.contains("|-1|shortcut") || layout.contains("|-2|shortcut")) {
             saveWidgets()
         }
@@ -1960,7 +2159,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun addShortcut(page: Int, x: Int, y: Int, w: Int, h: Int, label: String, intent: String, iconRes: String?, iconBitmap: Bitmap? = null) {
         val current = _widgets.value.toMutableList()
-        // Generate a unique ID that isn't -1 or -2
         val id = (current.minOfOrNull { it.id } ?: 0).coerceAtMost(0) - 100
 
         var finalIconRes = iconRes
@@ -2063,7 +2261,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val now: Long,
         val startOfToday: Long,
         val endOfToday: Long,
-        val endOfTomorrow: Long
+        val endOfTomorrow: Long,
     )
 
     private fun computeDayBounds(): DayBounds {
@@ -2134,7 +2332,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         selection: String?,
         selectionArgs: Array<String>?,
         bounds: DayBounds,
-        tz: TimeZone
+        tz: TimeZone,
     ): List<CalendarEvent> {
         val sortOrder = "${CalendarContract.Instances.BEGIN} ASC"
         val events = mutableListOf<CalendarEvent>()
@@ -2160,7 +2358,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         val start = cursor.getLong(startIdx)
                         val end = cursor.getLong(endIdx)
 
-                        // Skip events with no title and duration 0
                         if (rawTitle.isNullOrBlank() && start == end) continue
 
                         val event = CalendarEvent(
@@ -2191,7 +2388,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         selection: String?,
         selectionArgs: Array<String>?,
         bounds: DayBounds,
-        tz: TimeZone
+        tz: TimeZone,
     ): List<CalendarEvent> {
         val events = mutableListOf<CalendarEvent>()
         val baseSelection = "${CalendarContract.Events.DELETED} = 0 AND ${CalendarContract.Events.RRULE} IS NULL" +
@@ -2240,7 +2437,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         val startTime = cursor.getLong(startIdx)
                         val endTime = if (endIdx >= 0 && !cursor.isNull(endIdx)) cursor.getLong(endIdx) else startTime
 
-                        // Skip events with no title and duration 0
                         if (rawTitle.isNullOrBlank() && startTime == endTime) continue
 
                         val event = CalendarEvent(
@@ -2298,7 +2494,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
 
-            // Clean up stale IDs if present
             if (visibleCalendars.isNotEmpty()) {
                 val validVisible = visibleCalendars.filter { availableIds.contains(it) }
                 if (validVisible.size != visibleCalendars.size) {
@@ -2309,7 +2504,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
             }
 
-            // If visibleCalendars contains all available calendars, treat it as no filter (empty)
             if (visibleCalendars.isNotEmpty() && availableIds.isNotEmpty() &&
                 visibleCalendars.toSet().containsAll(availableIds)
             ) {
@@ -2318,7 +2512,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 _visibleCalendars.value = emptyList()
             }
 
-            // Keep the picker's copy fresh so it can render the sync state.
             _availableCalendars.value = availableCalendars
 
             val effectiveSelection = if (visibleCalendars.isEmpty()) availableIds else visibleCalendars.toSet()
@@ -2483,8 +2676,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
         }
         if (syncedAccounts.isNotEmpty()) {
-            // A few follow-up reloads while the sync lands. They can't retrigger to enable
-            // (syncAttemptedCalendars) and loadCalendarEvents() is a no-op in background.
             viewModelScope.launch {
                 listOf(1500L, 3000L, 6000L, 10000L).forEach { delayMs ->
                     delay(delayMs.milliseconds)

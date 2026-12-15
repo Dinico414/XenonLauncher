@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,7 +52,6 @@ import com.xenon.mylibrary.res.resolved
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenon.mylibrary.values.LargeMediumPadding
 import com.xenon.mylibrary.values.LargestBiggerSpacing
-import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.MediumPadding
 import com.xenon.mylibrary.values.SmallSpacing
 import com.xenonware.launcher.R
@@ -70,6 +67,9 @@ fun DevSettingsItems(
     mainContextFont: FontFamily = QuicksandTitleVariable,
     subContextFont: FontFamily? = null,
 ) {
+    val (_, _, _, outerGroupSpacing, _, _, _) =
+        LocalSettingsDefaults.current.resolved()
+
     val devModeEnabled by viewModel.devModeToggleState.collectAsState()
     val experimentalOptionsEnabled by viewModel.experimentalOptionsEnabled.collectAsState()
     val crashLogExists by viewModel.crashLogExists.collectAsState()
@@ -85,12 +85,12 @@ fun DevSettingsItems(
 
     val hazeState = rememberHazeState()
 
-    val settingsDefaults = LocalSettingsDefaults.current.resolved()
-
     val crashLogSubtitle =
         if (crashLogExists) stringResource(R.string.recent_crashes) else stringResource(R.string.no_crashes)
-    Column(modifier = Modifier.fillMaxWidth()) {
-
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(outerGroupSpacing),
+    ) {
         SettingsGroup {
             item {
                 SettingsSwitchTile(
@@ -115,8 +115,6 @@ fun DevSettingsItems(
             }
         }
 
-        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
-
         SettingsGroup {
             item {
                 SettingsTileContext(
@@ -126,149 +124,145 @@ fun DevSettingsItems(
                     showContext = true,
                     mainContextFont = mainContextFont,
                     subContextFont = subContextFont,
-            contextContent = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = MediumPadding)
-                        .padding(horizontal = LargeMediumPadding),
-                    verticalArrangement = Arrangement.spacedBy(SmallSpacing)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
-                    ) {
-                        TextButton(
-                            onClick = {
-                                currentCrashLog = viewModel.readCrashLog()
-                                showCrashLogDialog = true
-                            },
-                            enabled = crashLogExists,
-                            modifier = Modifier.weight(1f)
+                    contextContent = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = MediumPadding)
+                                .padding(horizontal = LargeMediumPadding),
+                            verticalArrangement = Arrangement.spacedBy(SmallSpacing)
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
                             ) {
-                                XenonIcon(Icons.Rounded.Description).Render(Modifier)
-                                Text(stringResource(R.string.view))
-                            }
-                        }
+                                TextButton(
+                                    onClick = {
+                                        currentCrashLog = viewModel.readCrashLog()
+                                        showCrashLogDialog = true
+                                    },
+                                    enabled = crashLogExists,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+                                    ) {
+                                        XenonIcon(Icons.Rounded.Description).Render(Modifier)
+                                        Text(stringResource(R.string.view))
+                                    }
+                                }
 
-                        TextButton(
-                            onClick = { viewModel.shareCrashLog() },
-                            enabled = crashLogExists,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
-                            ) {
-                                XenonIcon(Icons.Rounded.Share).Render(Modifier)
-                                Text(stringResource(R.string.share))
-                            }
-                        }
+                                TextButton(
+                                    onClick = { viewModel.shareCrashLog() },
+                                    enabled = crashLogExists,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+                                    ) {
+                                        XenonIcon(Icons.Rounded.Share).Render(Modifier)
+                                        Text(stringResource(R.string.share))
+                                    }
+                                }
 
-                        TextButton(
-                            onClick = { viewModel.clearCrashLog() },
-                            enabled = crashLogExists,
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+                                TextButton(
+                                    onClick = { viewModel.clearCrashLog() },
+                                    enabled = crashLogExists,
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+                                    ) {
+                                        XenonIcon(Icons.Rounded.Delete).Render(Modifier)
+                                        Text(stringResource(R.string.clear))
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = { viewModel.contactDeveloper() },
+                                enabled = crashLogExists,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                XenonIcon(Icons.Rounded.Delete).Render(Modifier)
-                                Text(stringResource(R.string.clear))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+                                ) {
+                                    Icon(Icons.Rounded.Email, null, modifier = Modifier.size(LargestBiggerSpacing))
+                                    Text(stringResource(R.string.contact_developer))
+                                }
                             }
                         }
                     }
-
-                    Button(
-                        onClick = { viewModel.contactDeveloper() },
-                        enabled = crashLogExists,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
-                        ) {
-                            Icon(Icons.Rounded.Email, null, modifier = Modifier.size(LargestBiggerSpacing))
-                            Text(stringResource(R.string.contact_developer))
-                        }
-                    }
-                }
-            }
-        )
+                )
             }
 
             item {
                 SettingsTileContext(
                     title = stringResource(R.string.media_debug),
-            subtitle = stringResource(R.string.media_debug_description),
-            icon = { XenonIcon(Icons.Rounded.MusicNote).Render(Modifier) },
-            showContext = true,
-            modifier = Modifier.padding(top = LargestPadding),
-            mainContextFont = mainContextFont,
-            subContextFont = subContextFont,
-            contextContent = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = MediumPadding),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    TextButton(
-                        onClick = {
-                            currentMediaDump = viewModel.dumpMediaControls()
-                            showMediaDumpDialog = true
-                        }
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            XenonIcon(Icons.Rounded.Description).Render(Modifier)
-                            Text(stringResource(R.string.dump_media_state))
+                    subtitle = stringResource(R.string.media_debug_description),
+                    icon = { XenonIcon(Icons.Rounded.MusicNote).Render(Modifier) },
+                    showContext = true,
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    contextContent = {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = MediumPadding),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    currentMediaDump = viewModel.dumpMediaControls()
+                                    showMediaDumpDialog = true
+                                }
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    XenonIcon(Icons.Rounded.Description).Render(Modifier)
+                                    Text(stringResource(R.string.dump_media_state))
+                                }
+                            }
                         }
                     }
-                }
-            }
-        )
+                )
             }
 
             item {
                 SettingsTileContext(
                     title = stringResource(R.string.notification_debug),
-            subtitle = stringResource(R.string.notification_debug_description),
-            icon = { XenonIcon(Icons.Rounded.Notifications).Render(Modifier) },
-            showContext = true,
-            modifier = Modifier.padding(top = LargestPadding),
-            mainContextFont = mainContextFont,
-            subContextFont = subContextFont,
-            contextContent = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = MediumPadding),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    TextButton(
-                        onClick = {
-                            currentNotificationDump = viewModel.dumpNotifications()
-                            showNotificationDumpDialog = true
-                        }
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            XenonIcon(Icons.Rounded.Description).Render(Modifier)
-                            Text(stringResource(R.string.dump_notifications))
+                    subtitle = stringResource(R.string.notification_debug_description),
+                    icon = { XenonIcon(Icons.Rounded.Notifications).Render(Modifier) },
+                    showContext = true,
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    contextContent = {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = MediumPadding),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    currentNotificationDump = viewModel.dumpNotifications()
+                                    showNotificationDumpDialog = true
+                                }
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    XenonIcon(Icons.Rounded.Description).Render(Modifier)
+                                    Text(stringResource(R.string.dump_notifications))
+                                }
+                            }
                         }
                     }
-                }
-            }
-        )
+                )
             }
         }
-
-        Spacer(Modifier.height(settingsDefaults.outerGroupSpacing))
 
         SettingsGroup {
             item {

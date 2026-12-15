@@ -49,8 +49,6 @@ fun PermissionsDialog(
         mainContextFont = mainFont,
         subContextFont = subFont,
         title = stringResource(R.string.permissions),
-        confirmButtonText = stringResource(R.string.close),
-        onConfirmButtonClick = onDismiss,
         contentManagesScrolling = true,
         externalShowTopDivider = listState.canScrollBackward,
         externalShowBottomDivider = listState.canScrollForward,

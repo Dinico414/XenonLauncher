@@ -194,6 +194,7 @@ import com.xenon.mylibrary.values.SmallElevation
 import com.xenon.mylibrary.values.SmallSpacer
 import com.xenon.mylibrary.values.SmallerSpacing
 import com.xenonware.launcher.R
+import com.xenonware.launcher.data.DismissDuration
 import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.model.AppMenuItem
 import com.xenonware.launcher.model.SearchHistoryEntry
@@ -234,6 +235,7 @@ fun AppDrawer(
     viewModel: LauncherViewModel,
     apps: List<AppInfo>,
     recentlyOpened: List<AppInfo>,
+    suggestedApps: List<AppInfo> = emptyList(),
     keyDispatcher: DrawerKeyDispatcher,
     containerColor: Color,
     onAppClick: (String) -> Unit,
@@ -399,8 +401,12 @@ fun AppDrawer(
     var searchBarAnchor by remember { mutableStateOf(Offset.Zero) }
 
     val recentCount = if (isWideScreen) 6 else 4
-    val recentApps = remember(recentlyOpened) {
-        recentlyOpened.distinctBy { it.packageName }.take(recentCount)
+    // Ranked by the prediction engine (frequency, dwell, recency and time-of-day context).
+    // Falls back to plain recency when usage access has not been granted.
+    val recentApps = remember(suggestedApps, recentlyOpened, recentCount) {
+        suggestedApps.ifEmpty { recentlyOpened }
+            .distinctBy { it.packageName }
+            .take(recentCount)
     }
 
     val isAtTop by remember(isGridLayout) {
@@ -757,18 +763,49 @@ fun AppDrawer(
     val editLabel = stringResource(R.string.edit)
     val unhideLabel = stringResource(R.string.unhide)
     val hideLabel = stringResource(R.string.hide)
+    val dismissSuggestionLabel = stringResource(R.string.dismiss_suggestion)
 
     val appMenuOrder by viewModel.appMenuOrder.collectAsState()
 
+    /**
+     * @param isSuggestion true when the long-press came from the suggestion row, which is the only
+     * context where "Dismiss suggestion" is meaningful.
+     */
     @Composable
-    fun buildAppMenuItems(app: AppInfo, isSearch: Boolean, closeMenu: () -> Unit): List<MenuItem> {
+    fun buildAppMenuItems(
+        app: AppInfo,
+        isSearch: Boolean,
+        isSuggestion: Boolean = false,
+        closeMenu: () -> Unit,
+    ): List<MenuItem> {
         val errorColor = colorScheme.error
         val errorContainerColor = errorColor.copy(alpha = if (isSearch) 0.15f else 0.25f)
         
-        return remember(app, isSearch, appMenuOrder, hiddenApps) {
+        return remember(app, isSearch, appMenuOrder, hiddenApps, isSuggestion) {
             val list = mutableListOf<MenuItem>()
             appMenuOrder.forEach { itemId ->
                 when (AppMenuItem.fromId(itemId)) {
+                    AppMenuItem.DISMISS_SUGGESTION -> {
+                        // Only offered where it can actually do something.
+                        if (isSuggestion) {
+                            list.add(
+                                MenuItem(
+                                    text = dismissSuggestionLabel,
+                                    onClick = {
+                                        viewModel.dismissSuggestion(
+                                            app.packageName,
+                                            DismissDuration.CURRENT_HOUR,
+                                        )
+                                        closeMenu()
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.VisibilityOff, null)
+                                    }
+                                )
+                            )
+                        }
+                    }
+
                     AppMenuItem.UNINSTALL -> {
                         list.add(
                             MenuItem(
@@ -1808,10 +1845,18 @@ onLongPressCancelled = { appMenuInfo = null },
         }
 
         appMenuInfo?.let { (app, offset) ->
+            // The same app can live in the grid and in the suggestion row; "Dismiss suggestion" is
+            // offered whenever it is currently being suggested.
+            val fromSuggestionRow = searchQuery.isEmpty() &&
+                    recentApps.any { it.packageName == app.packageName && it.className == app.className }
             XenonDropDown(
                 expanded = true,
                 onDismissRequest = { appMenuInfo = null },
-                items = buildAppMenuItems(app, isSearch = false) { appMenuInfo = null },
+                items = buildAppMenuItems(
+                    app,
+                    isSearch = false,
+                    isSuggestion = fromSuggestionRow,
+                ) { appMenuInfo = null },
                 hazeState = if (blurEnabled) hazeState else null,
                 offsetX = with(density) { offset.x.toDp() },
                 offsetY = with(density) { offset.y.toDp() },

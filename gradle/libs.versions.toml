@@ -28,7 +28,7 @@ credentials = "1.6.0"
 credentialsPlayServicesAuth = "1.6.0"
 leakcanary = "1.0.0"
 
-xenonCommons = "4.0.0-rc2"
+xenonCommons = "4.0-rc4"
 #noinspection UnusedVersionCatalogEntry
 xenonUi = "4.0"
 
@@ -82,4 +82,5 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 google-services = { id = "com.google.gms.google-services", version = "4.4.2" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 

@@ -41,6 +41,15 @@
     <string name="infinite_scroll_description">Wrap around from the last page to the first instead of stopping at the ends.</string>
     <string name="show_hidden_apps">Show Hidden Apps</string>
     <string name="show_hidden_apps_description">Show hidden apps in search results.</string>
+    <string name="usage_access">Usage Access</string>
+    <string name="usage_access_description">Rank suggested apps by how often and when you actually use them.</string>
+    <string name="usage_access_restricted_description">Usage access is blocked for this app. Open app info to allow it.</string>
+    <string name="usage_access_guide">Needed for app suggestions. Choose Xenon Launcher and enable "Permit usage access".</string>
+    <string name="app_suggestions">App Suggestions</string>
+    <string name="app_suggestions_description">Suggest apps based on your usage and the time of day.</string>
+    <string name="app_suggestions_needs_usage_access">Grant usage access to enable suggestions.</string>
+    <string name="app_suggestions_disabled">Suggestions are off. Only recent apps are shown.</string>
+    <string name="dismiss_suggestion">Dismiss suggestion</string>
     <string name="media">Media</string>
     <string name="time">Time</string>
     <string name="date">Date</string>
@@ -349,8 +358,8 @@
     <string name="show_mute_notifications_description">Include muted/silent notifications in the list</string>
     <string name="show_permanent_notifications">Show Permanent Notifications\n(Experimental)</string>
     <string name="show_permanent_notifications_description">Display ongoing/permanent system notifications</string>
-    <string name="experimental_disable_grouping">Disable Grouping</string>
-    <string name="experimental_disable_grouping_description">Prevent notifications from being grouped by app</string>
+    <string name="disable_grouping">Disable Grouping</string>
+    <string name="disable_grouping_description">Prevent notifications from being grouped by app</string>
     <string name="notification_delete_single_press">Short Press to Delete</string>
     <string name="notification_delete_single_press_description">Delete all notifications with a short press instead of a long press</string>
     <string name="notification_image_size">Notification Image Size</string>
@@ -403,5 +412,10 @@
     </plurals>
     <string name="app_menu_order">App Menu Order</string>
     <string name="app_menu_order_description">Rearrange the items in the app long-press menu.</string>
+    <string name="home_pages">Home Pages</string>
+    <string name="home_pages_description">Reorder pages, turn them on or off, and choose which one home returns to.</string>
+    <string name="home_pages_title">Page Order</string>
+    <string name="home_pages_subtitle">Reorder home pages and pick the landing page</string>
+    <string name="landing_page">Landing page</string>
     <string name="widget_settings">Widget settings</string>
 </resources>

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -71,8 +72,6 @@ fun AppMenuOrderDialog(
         onConfirmButtonClick = {
             onSave(items.toList())
         },
-        actionButton1Text = stringResource(R.string.cancel),
-        onActionButton1Click = onDismiss,
         contentManagesScrolling = true
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -113,6 +112,7 @@ fun AppMenuOrderDialog(
                         AppMenuItem.EDIT -> stringResource(R.string.edit)
                         AppMenuItem.HIDE -> stringResource(R.string.hide)
                         AppMenuItem.SPLIT_SCREEN -> stringResource(R.string.split_screen)
+                        AppMenuItem.DISMISS_SUGGESTION -> stringResource(R.string.dismiss_suggestion)
                     }
                     val icon = when (menuItem) {
                         AppMenuItem.UNINSTALL -> Icons.Rounded.Delete
@@ -120,6 +120,7 @@ fun AppMenuOrderDialog(
                         AppMenuItem.EDIT -> Icons.Rounded.Edit
                         AppMenuItem.HIDE -> Icons.Rounded.Visibility
                         AppMenuItem.SPLIT_SCREEN -> Icons.Rounded.VerticalSplit
+                        AppMenuItem.DISMISS_SUGGESTION -> Icons.Rounded.VisibilityOff
                     }
 
                     OrderItem(
