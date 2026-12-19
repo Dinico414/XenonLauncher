@@ -26,8 +26,6 @@ import androidx.compose.ui.unit.max
 import com.xenon.mylibrary.ActivityScreen
 import com.xenon.mylibrary.theme.DeviceConfigProvider
 import com.xenon.mylibrary.theme.LayoutType
-import com.xenon.mylibrary.theme.LocalDeviceConfig
-import com.xenon.mylibrary.theme.isAppBarExpandable
 import com.xenon.mylibrary.values.IconSizeMedium
 import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.MediumPadding
@@ -58,22 +56,16 @@ fun CustomizationLayout(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel,
     layoutType: LayoutType,
-    isLandscape: Boolean,
     appSize: IntSize,
 ) {
     DeviceConfigProvider(appSize = appSize) {
 
-        val isCompact =
-            LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
         val windowInfo = LocalWindowInfo.current
         val density = LocalDensity.current
         val appHeight = with(density) { windowInfo.containerSize.height.toDp() }
 
-        val isAppBarExpandable = isAppBarExpandable(
-            layoutType = layoutType,
-            isLandscape = isLandscape,
-            isCompactDevice = isCompact,
-            appHeight = appHeight
+        val isAppBarExpandable = com.xenon.mylibrary.theme.rememberIsAppBarExpandable(
+            windowHeightDp = appHeight,
         )
 
         val hazeState = rememberHazeState()
@@ -157,9 +149,12 @@ fun CustomizationLayout(
 
         val showPageOrderDialog by viewModel.showPageOrderDialog.collectAsState()
 
+        val showSuggestionExclusionDialog by viewModel.showSuggestionExclusionDialog.collectAsState()
+        val suggestionExcludedPackages by viewModel.suggestionExcludedPackages.collectAsState()
+
         val isAnyDialogOpen = showFontConfigDialog || showAppMenuOrderDialog || showPageOrderDialog ||
                 showNotificationMessageDialog || showGlobalIconPackDialog || showHiddenAppsDialog ||
-                showVisualizerConfigDialog ||
+                showVisualizerConfigDialog || showSuggestionExclusionDialog ||
                 showFabConfigMode != FabConfigMode.NONE
 
         val dialogHazeProgress by animateFloatAsState(
@@ -255,6 +250,20 @@ fun CustomizationLayout(
                 emptyMeansAllSelected = false,
                 onDismiss = { viewModel.setShowHiddenApps(false) },
                 onSave = { viewModel.setHiddenApps(it) },
+                iconShape = iconShape,
+                showShadow = showShadow
+            )
+        }
+
+        if (showSuggestionExclusionDialog) {
+            NotificationManagerDialog(
+                allApps = apps,
+                visibleApps = suggestionExcludedPackages,
+                title = stringResource(R.string.app_suggestions),
+                description = stringResource(R.string.suggestion_exclusions_description),
+                emptyMeansAllSelected = false,
+                onDismiss = { viewModel.setShowSuggestionExclusionDialog(false) },
+                onSave = { viewModel.setSuggestionExcludedPackages(it) },
                 iconShape = iconShape,
                 showShadow = showShadow
             )

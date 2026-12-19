@@ -175,8 +175,6 @@ class SettingsActivity : ComponentActivity() {
                 Settings(
                     onNavigateBack = { finish() },
                     viewModel = settingsViewModel,
-                    isLandscape = isLandscape,
-                    layoutType = layoutType,
                     onNavigateToDeveloperOptions = {
                         val intent = Intent(context, DevSettingsActivity::class.java)
                         context.startActivity(intent)

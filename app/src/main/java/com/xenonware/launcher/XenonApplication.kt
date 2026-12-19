@@ -2,6 +2,7 @@ package com.xenonware.launcher
 
 import android.app.Application
 import android.os.Build
+import com.xenonware.launcher.util.ShizukuBridge
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -12,6 +13,7 @@ class XenonApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         setupCrashHandler()
+        ShizukuBridge.initialize()
     }
 
     private fun setupCrashHandler() {

@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -162,6 +163,9 @@ fun CustomizationItems(
     val showPermanentNotifications by viewModel.showPermanentNotifications.collectAsState()
     val disableGrouping by viewModel.disableGrouping.collectAsState()
     val notificationDeleteSinglePress by viewModel.notificationDeleteSinglePress.collectAsState()
+    val bubbleShortcutEnabled by viewModel.bubbleShortcutEnabled.collectAsState()
+    val hasPrivilegedShell by viewModel.hasPrivilegedShell.collectAsState()
+    val isRequestingPrivilegedShell by viewModel.isRequestingPrivilegedShell.collectAsState()
 
     val isGridLayout by viewModel.isGridLayout.collectAsState()
     val openKeyboard by viewModel.openKeyboard.collectAsState()
@@ -169,6 +173,8 @@ fun CustomizationItems(
     val advancedSearchEnabled by viewModel.advancedSearchEnabled.collectAsState()
     val appSuggestionsEnabled by viewModel.appSuggestionsEnabled.collectAsState()
     val hasUsageAccess by viewModel.hasUsageAccess.collectAsState()
+    val excludedSuggestionPackages by viewModel.suggestionExcludedPackages.collectAsState()
+    val excludedSuggestionCount = excludedSuggestionPackages.size
     val showHiddenAppsInSearch by viewModel.showHiddenAppsInSearch.collectAsState()
     val dockSafeDrawIme by viewModel.dockSafeDrawIme.collectAsState()
     val dockSafeDrawImePortraitOnly by viewModel.dockSafeDrawImePortraitOnly.collectAsState()
@@ -591,14 +597,16 @@ fun CustomizationItems(
                 )
             }
             item {
-                // Suggestions are ranked from device usage history; without usage access the row
-                // silently degrades to plain recency, so surface that as the subtitle.
                 SettingsSwitchMenuTile(
                     title = stringResource(id = string.app_suggestions),
                     subtitle = when {
                         !appSuggestionsEnabled -> stringResource(id = string.app_suggestions_disabled)
                         !hasUsageAccess -> stringResource(id = string.app_suggestions_needs_usage_access)
-                        else -> stringResource(id = string.app_suggestions_description)
+                        else -> if (excludedSuggestionCount == 0) {
+                            stringResource(id = string.suggestion_exclusions_description)
+                        } else {
+                            stringResource(id = string.suggestion_exclusions_count, excludedSuggestionCount)
+                        }
                     },
                     checked = appSuggestionsEnabled,
                     onCheckedChange = { viewModel.setAppSuggestionsEnabled(it) },
@@ -606,7 +614,7 @@ fun CustomizationItems(
                         if (appSuggestionsEnabled && !hasUsageAccess) {
                             UsageAccessUtils.requestUsageAccess(context)
                         } else {
-                            viewModel.setAppSuggestionsEnabled(!appSuggestionsEnabled)
+                            viewModel.setShowSuggestionExclusionDialog(true)
                         }
                     },
                     icon = {
@@ -1347,6 +1355,38 @@ fun CustomizationItems(
                             tint = tileSubtitleColor
                         )
                     },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
+
+            item {
+                val bubbleReady = hasPrivilegedShell
+                SettingsSwitchTile(
+                    title = stringResource(string.bubble_shortcut),
+                    subtitle = when {
+                        bubbleReady && bubbleShortcutEnabled ->
+                            stringResource(string.bubble_shortcut_granted)
+
+                        bubbleReady -> stringResource(string.bubble_shortcut_description)
+                        isRequestingPrivilegedShell ->
+                            stringResource(string.bubble_shortcut_needs_privilege)
+
+                        else -> stringResource(string.bubble_shortcut_needs_privilege)
+                    },
+                    checked = bubbleShortcutEnabled && bubbleReady,
+                    onCheckedChange = { viewModel.setBubbleShortcutEnabled(it) },
+                    onClick = { viewModel.setBubbleShortcutEnabled(!bubbleShortcutEnabled) },
+                    icon = {
+                        Icon(
+                            Icons.Rounded.ChatBubbleOutline,
+                            null,
+                            tint = if (bubbleReady) tileSubtitleColor
+                            else tileSubtitleColor.copy(alpha = 0.38f)
+                        )
+                    },
+                    contentColor = if (bubbleReady) Color.Unspecified
+                    else tileSubtitleColor.copy(alpha = 0.38f),
                     mainContextFont = mainContextFont,
                     subContextFont = subContextFont
                 )

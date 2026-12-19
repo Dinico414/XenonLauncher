@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +72,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -273,7 +276,9 @@ fun DockPill(
     onUnpinApp: (String) -> Unit = {},
     onPinApp: (String, Int) -> Unit = { _, _ -> },
     onReorderApp: (Int, Int) -> Unit = { _, _ -> },
+    onDockRiseChanged: (Int) -> Unit = {},
 ) {
+    val onDockRiseChangedState = rememberUpdatedState(onDockRiseChanged)
     val dockDimensions = rememberDockDimensions(
         dockSizeScale = dockSizeScale,
         dockMaxWidth = dockMaxWidth
@@ -327,6 +332,8 @@ fun DockPill(
         ScaledDockDensity(baseDensity, contentScale)
     }
 
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+
     val sidePaddingPx = with(baseDensity) { LargestPadding.toPx() }
     val bottomPaddingPx = with(baseDensity) { bottomPadding.toPx() }
     val screenSidePadding = with(scaledDensity) { sidePaddingPx.toDp() }
@@ -344,6 +351,10 @@ fun DockPill(
                     start = screenSidePadding,
                     end = screenSidePadding
                 )
+                .onGloballyPositioned { coords ->
+                    val rise = windowHeightPx - coords.boundsInWindow().top
+                    onDockRiseChangedState.value(rise.roundToInt().coerceAtLeast(0))
+                }
                 .then(numberKeyModifier)
                 .pointerInput(isAppDrawerVisible, onFabClick) {
                     var totalVerticalDrag = 0f

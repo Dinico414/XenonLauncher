@@ -42,13 +42,15 @@
     <string name="show_hidden_apps_description">Versteckte Apps in Suchergebnissen anzeigen.</string>
     <string name="usage_access">Nutzungszugriff</string>
     <string name="usage_access_description">Empfohlene Apps danach sortieren, wie oft und wann du sie wirklich nutzt.</string>
-    <string name="usage_access_restricted_description">Der Nutzungszugriff ist f\u00fcr diese App gesperrt. \u00d6ffne die App-Infos, um ihn zu erlauben.</string>
-    <string name="usage_access_guide">Wird f\u00fcr App-Vorschl\u00e4ge ben\u00f6tigt. W\u00e4hle Xenon Launcher und aktiviere \u201eNutzungszugriff zulassen\u201c.</string>
-    <string name="app_suggestions">App-Vorschl\u00e4ge</string>
+    <string name="usage_access_restricted_description">Der Nutzungszugriff ist für diese App gesperrt. Öffne die App-Infos, um ihn zu erlauben.</string>
+    <string name="usage_access_guide">Wird für App-Vorschläge benötigt. Wähle Xenon Launcher und aktiviere \"Nutzungszugriff zulassen\".</string>
+    <string name="app_suggestions">App-Vorschläge</string>
     <string name="app_suggestions_description">Apps anhand deiner Nutzung und der Tageszeit vorschlagen.</string>
-    <string name="app_suggestions_needs_usage_access">Erteile den Nutzungszugriff, um Vorschl\u00e4ge zu aktivieren.</string>
-    <string name="app_suggestions_disabled">Vorschl\u00e4ge sind aus. Es werden nur zuletzt verwendete Apps angezeigt.</string>
+    <string name="app_suggestions_needs_usage_access">Erteile den Nutzungszugriff, um Vorschläge zu aktivieren.</string>
+    <string name="app_suggestions_disabled">Vorschläge sind aus. Es werden nur zuletzt verwendete Apps angezeigt.</string>
     <string name="dismiss_suggestion">Vorschlag ausblenden</string>
+  <string name="suggestion_exclusions_description">Wähle Apps, die nie in Vorschlägen erscheinen.</string>
+  <string name="suggestion_exclusions_count">%1$d Apps aus den Vorschlägen gefiltert.</string>
     <string name="media">Medien</string>
     <string name="time">Zeit</string>
     <string name="date">Datum</string>
@@ -401,6 +403,13 @@
     <string name="privacy_policy_description">Lese hier die Datenschutzerklärung</string>
     <string name="split_screen">Geteilter Bildschirm</string>
     <string name="bubble">Bubble</string>
+    <string name="bubble_shortcut">In Bubble öffnen</string>
+    <string name="bubble_shortcut_description">Fügt im App-Menü eine Bubble-Aktion unter „Geteilter Bildschirm“ hinzu.</string>
+    <string name="bubble_shortcut_needs_privilege">Benötigt Shizuku oder Root. Tippen, um Zugriff anzufordern.</string>
+    <string name="bubble_shortcut_granted">Bereit. Bubbles müssen zusätzlich in den Einstellungen aktiviert sein.</string>
+    <string name="privileged_access">Erweiterter Zugriff</string>
+    <string name="privileged_access_description">Shizuku oder Root, wird für die Aktion „In Bubble öffnen“ benötigt.</string>
+    <string name="privileged_access_guide">Installiere Shizuku aus dem Play Store und starte es über drahtlose Debugging oder ADB, dann hier tippen, um dieser App Zugriff zu geben. Root funktioniert ebenfalls.</string>
     <string name="split_screen_pick_app">App für die andere Hälfte wählen</string>
     <string name="split_screen_close">Schließen</string>
 

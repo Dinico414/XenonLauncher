@@ -34,7 +34,7 @@ fun rememberBlurAvailable(): Boolean {
     }
     DisposableEffect(Unit) {
         val wm = context.getSystemService(WindowManager::class.java)
-        // Callback feuert sofort mit dem aktuellen Zustand und danach bei jeder Änderung.
+        // Fires immediately with the current state, then on every change.
         val listener = Consumer<Boolean> { enabled = it }
         wm?.addCrossWindowBlurEnabledListener(listener)
         onDispose { wm?.removeCrossWindowBlurEnabledListener(listener) }

@@ -150,6 +150,11 @@ class SharedPreferenceManager(context: Context) : PagePreferences {
         get() = prefs.getString("hidden_apps", "")?.split(",")?.filter { it.isNotEmpty() } ?: emptyList()
         set(value) = prefs.edit { putString("hidden_apps", value.joinToString(",")) }
 
+    var suggestionExcludedPackages: List<String>
+        get() = prefs.getString("suggestion_excluded_packages", "")
+            ?.split(",")?.filter { it.isNotEmpty() } ?: emptyList()
+        set(value) = prefs.edit { putString("suggestion_excluded_packages", value.joinToString(",")) }
+
     var visibleCalendars: List<String>
         get() = prefs.getString("visible_calendars", "")?.split(",")?.filter { it.isNotEmpty() } ?: emptyList()
         set(value) = prefs.edit { putString("visible_calendars", value.joinToString(",")) }
@@ -320,6 +325,10 @@ class SharedPreferenceManager(context: Context) : PagePreferences {
     var notificationDeleteSinglePress: Boolean
         get() = prefs.getBoolean("notification_delete_single_press", false)
         set(value) = prefs.edit { putBoolean("notification_delete_single_press", value) }
+
+    var bubbleShortcutEnabled: Boolean
+        get() = prefs.getBoolean("bubble_shortcut_enabled", false)
+        set(value) = prefs.edit { putBoolean("bubble_shortcut_enabled", value) }
 
     var notificationImageSizeFactor: Float
         get() {

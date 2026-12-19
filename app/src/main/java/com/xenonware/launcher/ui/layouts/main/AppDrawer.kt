@@ -67,13 +67,11 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.core.EaseOut
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
@@ -246,7 +244,6 @@ fun AppDrawer(
     isGridLayout: Boolean = true,
     onToggleLayout: () -> Unit = {},
     appDrawerGridSize: AppDrawerGridSize = AppDrawerGridSize.DEFAULT,
-    onGridSizeChange: (AppDrawerGridSize) -> Unit = {},
     iconSizeScale: Float = 1f,
     onProgress: (Float) -> Unit = {},
     blurEnabled: Boolean = true,
@@ -317,6 +314,8 @@ fun AppDrawer(
     val advancedSearchEnabled by viewModel.advancedSearchEnabled.collectAsState()
     val showHiddenAppsInSearch by viewModel.showHiddenAppsInSearch.collectAsState()
     val hiddenApps by viewModel.hiddenApps.collectAsState()
+    val bubbleShortcutEnabled by viewModel.bubbleShortcutEnabled.collectAsState()
+    val hasPrivilegedShell by viewModel.hasPrivilegedShell.collectAsState()
     val allApps by viewModel.allApps.collectAsState()
     val iconShape by viewModel.drawerIconShape.collectAsState()
     val showShadow by viewModel.drawerIconShadow.collectAsState()
@@ -401,12 +400,16 @@ fun AppDrawer(
     var searchBarAnchor by remember { mutableStateOf(Offset.Zero) }
 
     val recentCount = if (isWideScreen) 6 else 4
-    // Ranked by the prediction engine (frequency, dwell, recency and time-of-day context).
-    // Falls back to plain recency when usage access has not been granted.
-    val recentApps = remember(suggestedApps, recentlyOpened, recentCount) {
-        suggestedApps.ifEmpty { recentlyOpened }
-            .distinctBy { it.packageName }
-            .take(recentCount)
+    val appSuggestionsEnabled by viewModel.appSuggestionsEnabled.collectAsState()
+    var suggestionRowBounds by remember { mutableStateOf(Rect.Zero) }
+    val recentApps = remember(suggestedApps, recentlyOpened, recentCount, appSuggestionsEnabled) {
+        if (!appSuggestionsEnabled) {
+            emptyList()
+        } else {
+            suggestedApps.ifEmpty { recentlyOpened }
+                .distinctBy { it.packageName }
+                .take(recentCount)
+        }
     }
 
     val isAtTop by remember(isGridLayout) {
@@ -758,6 +761,7 @@ fun AppDrawer(
     }
 
     val splitScreenLabel = stringResource(R.string.split_screen)
+    val bubbleLabel = stringResource(R.string.bubble)
     val uninstallLabel = stringResource(R.string.uninstall)
     val appInfoLabel = stringResource(R.string.app_info)
     val editLabel = stringResource(R.string.edit)
@@ -767,10 +771,6 @@ fun AppDrawer(
 
     val appMenuOrder by viewModel.appMenuOrder.collectAsState()
 
-    /**
-     * @param isSuggestion true when the long-press came from the suggestion row, which is the only
-     * context where "Dismiss suggestion" is meaningful.
-     */
     @Composable
     fun buildAppMenuItems(
         app: AppInfo,
@@ -786,7 +786,6 @@ fun AppDrawer(
             appMenuOrder.forEach { itemId ->
                 when (AppMenuItem.fromId(itemId)) {
                     AppMenuItem.DISMISS_SUGGESTION -> {
-                        // Only offered where it can actually do something.
                         if (isSuggestion) {
                             list.add(
                                 MenuItem(
@@ -887,6 +886,21 @@ fun AppDrawer(
                         )
                     }
 
+                    AppMenuItem.BUBBLE -> {
+                        if (bubbleShortcutEnabled && hasPrivilegedShell) {
+                            list.add(
+                                MenuItem(
+                                    text = bubbleLabel,
+                                    onClick = {
+                                        closeMenu()
+                                        viewModel.launchAppInBubble(app.packageName) { onDismiss() }
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.ChatBubbleOutline, null) }
+                                )
+                            )
+                        }
+                    }
+
                     null -> {}
                 }
             }
@@ -918,18 +932,13 @@ fun AppDrawer(
                 val eased = FastOutSlowInEasing.transform(backEvent.progress)
                 searchBackProgress.snapTo(eased)
             }
-            // Committed: Close search
             scope.launch {
-                // Simultaneously start the layout shrink and finish the fade
                 isSearchActiveInternal = false
                 searchQuery = ""
                 selectedSearchType = SearchType.Apps
                 focusManager.clearFocus()
                 keyboardController?.hide()
-
-                // Animate to 1.0 (fully dismissed) to sync with the current gesture progress
                 searchBackProgress.animateTo(1f, tween(300))
-                // Reset for next time
                 searchBackProgress.snapTo(0f)
             }
         } catch (_: CancellationException) {
@@ -1239,13 +1248,20 @@ fun AppDrawer(
                                         if (recentApps.isNotEmpty()) {
                                             Column(verticalArrangement = Arrangement.spacedBy(SmallSpacer)) {
                                                 Row(
-                                                    modifier = Modifier.fillMaxWidth(),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .onGloballyPositioned { slot ->
+                                                            val origin = slot.findRootCoordinates()
+                                                            suggestionRowBounds = Rect(
+                                                                offset = origin.positionOnScreen() - drawerOrigin,
+                                                                size = origin.size.toSize(),
+                                                            )
+                                                        },
                                                     horizontalArrangement = Arrangement.spacedBy(
                                                         LargestSpacer
                                                     )
                                                 ) {
                                                     recentApps.forEach { app ->
-                                                        // Keyed by package and class so a removed app's slot is never reused for the next one
                                                         key("${app.packageName}/${app.className}") {
                                                             Box(
                                                                 modifier = Modifier.weight(1f),
@@ -1260,13 +1276,10 @@ fun AppDrawer(
                                                                     onPinApp = onPinApp,
                                                                     dragDropState = dragDropState,
                                                                     onLongPress = { appMenuInfo = app to it },
-// The menu opens on the haptic, so a drag starting right after has to close it again.
-onLongPressCancelled = { appMenuInfo = null },
+                                                                    onLongPressCancelled = { appMenuInfo = null },
                                                                     iconShape = iconShape,
                                                                     showShadow = showShadow,
                                                                     showLabels = showLabels,
-                                                                    // The recent row is a non-navigable shortcut strip: its apps are also
-                                                                    // in the grid below, so only that copy carries the highlight.
                                                                     isFocused = false,
                                                                     iconSizeScale = iconSizeScale
                                                                 )
@@ -1298,8 +1311,6 @@ onLongPressCancelled = { appMenuInfo = null },
                                 }
                             }
 
-                            // Keyed by package and class so each item's state and gesture handlers follow
-                            // their app instead of staying at a list position
                             itemsIndexed(filteredApps, key = { _, app -> "${app.packageName}/${app.className}" }) { index, app ->
                                 AppDrawerGridLayout(
                                     app = app,
@@ -1310,8 +1321,7 @@ onLongPressCancelled = { appMenuInfo = null },
                                     onPinApp = onPinApp,
                                     dragDropState = dragDropState,
                                     onLongPress = { appMenuInfo = app to it },
-// The menu opens on the haptic, so a drag starting right after has to close it again.
-onLongPressCancelled = { appMenuInfo = null },
+                                    onLongPressCancelled = { appMenuInfo = null },
                                     iconShape = iconShape,
                                     showShadow = showShadow,
                                     showLabels = showLabels,
@@ -1382,7 +1392,6 @@ onLongPressCancelled = { appMenuInfo = null },
                                                         )
                                                     ) {
                                                         recentApps.forEach { app ->
-                                                            // Keyed by package and class so a removed app's slot is never reused for the next one
                                                             key("${app.packageName}/${app.className}") {
                                                                 Box(
                                                                     modifier = Modifier.weight(1f),
@@ -1397,8 +1406,7 @@ onLongPressCancelled = { appMenuInfo = null },
                                                                         onPinApp = onPinApp,
                                                                         dragDropState = dragDropState,
                                                                         onLongPress = { appMenuInfo = app to it },
-// The menu opens on the haptic, so a drag starting right after has to close it again.
-onLongPressCancelled = { appMenuInfo = null },
+                                                                        onLongPressCancelled = { appMenuInfo = null },
                                                                         iconShape = iconShape,
                                                                         showShadow = showShadow,
                                                                         showLabels = showLabels,
@@ -1436,11 +1444,7 @@ onLongPressCancelled = { appMenuInfo = null },
                                     }
                                 }
 
-                                // Keyed by package and class so itemPos/pressOffset and the gesture
-                                // handlers below always belong to the app shown in the row
                                 itemsIndexed(filteredApps, key = { _, app -> "${app.packageName}/${app.className}" }) { index, app ->
-                                    // Plain MutableState objects (instead of `by remember`) so the
-                                    // gesture handlers below capture the state, not a one-shot value.
                                     val itemPosState = remember { mutableStateOf(Offset.Zero) }
                                     val pressOffsetState = remember { mutableStateOf(Offset.Zero) }
                                     val isActualDragState = remember { mutableStateOf(false) }
@@ -1553,9 +1557,6 @@ onLongPressCancelled = { appMenuInfo = null },
                                                                 )
                                                             }
                                                         }
-                                                        // The menu was already shown when the long
-                                                        // press fired; a plain release needs no
-                                                        // action here.
                                                         dragDropState.stopDrag()
                                                     }, onDragCancel = { dragDropState.stopDrag() })
                                                 }
@@ -1845,10 +1846,14 @@ onLongPressCancelled = { appMenuInfo = null },
         }
 
         appMenuInfo?.let { (app, offset) ->
-            // The same app can live in the grid and in the suggestion row; "Dismiss suggestion" is
-            // offered whenever it is currently being suggested.
             val fromSuggestionRow = searchQuery.isEmpty() &&
-                    recentApps.any { it.packageName == app.packageName && it.className == app.className }
+                    appSuggestionsEnabled &&
+                    recentApps.isNotEmpty() &&
+                    recentApps.any {
+                        it.packageName == app.packageName &&
+                                it.className == app.className &&
+                                suggestionRowBounds.contains(offset)
+                    }
             XenonDropDown(
                 expanded = true,
                 onDismissRequest = { appMenuInfo = null },
@@ -1866,26 +1871,15 @@ onLongPressCancelled = { appMenuInfo = null },
             )
         }
 
-        // The pressed app's icon, floated over whichever context menu is open
         MenuAppBadge(
             app = menuApp,
             card = menuCard?.takeIf { it.first == menuApp }?.second,
             safeArea = discSafeArea,
             hazeState = if (blurEnabled) hazeState else null
         )
-
-        // The grid-size dialog and its scrim are composed in MainActivity, next to the
-        // AppEditDialog scrim, so both dialogs sample the same window-wide source and neither lives
-        // inside this drawer's blur layer or its translate/scale transform. AppDrawer only raises
-        // the request through `onOpenGridSizeDialog`.
     }
 }
 
-/**
- * Lets the user pick how many icons a drawer row holds. The choices are named by density rather
- * than by number, because a phone and a tablet resolve the same choice to different counts; the
- * current counts are shown underneath so the effect is never a guess.
- */
 @Composable
 internal fun AppDrawerGridSizeDialog(
     selected: AppDrawerGridSize,
@@ -1955,11 +1949,6 @@ internal fun AppDrawerGridSizeDialog(
     }
 }
 
-/**
- * The web results — "search the web" first, "open website" below it — as one stacked group:
- * big outer corners at the top of the first and the bottom of the last row, small corners
- * where the rows meet, and only a small gap between them.
- */
 @Composable
 private fun WebResultsGroup(
     results: List<SearchResult.Web>,
@@ -2047,24 +2036,14 @@ private fun SearchHistoryBlock(
     }
 }
 
-/** Size of the icon in [MenuAppDisc]. */
 private val MenuBadgeSize = HugeSpacing
 
-/** How far the glass disc extends past the icon on each side. */
 private val MenuBadgeRing = 4.dp
 private val MenuAppDiscSize = MenuBadgeSize + MenuBadgeRing * 2
 
-/** Gap between the disc and the menu card. */
 private val MenuBadgeGap = MediumSpacer
 
-/**
- * The long-pressed app's icon on a circular glass disc, floated over its context menu so it's
- * obvious which app the menu belongs to. Always a circle, whatever the drawer icon shape is.
- * The disc is [MenuBadgeRing] wider than the icon on every side and wears the same material as
- * the menu card: [HazeMaterials.ultraThin] over surfaceContainer at 0.4 alpha while a
- * [hazeState] is given, opaque surfaceContainer otherwise, same shadow as the card.
- * Placement and animation are [MenuAppBadge]'s job.
- */
+
 @Composable
 private fun MenuAppDisc(app: AppInfo, hazeState: HazeState?) {
     val icon = remember(app) { app.icon?.toBitmap()?.asImageBitmap() }
@@ -2109,7 +2088,6 @@ private fun discTopLeft(card: Rect, safeArea: Rect, size: Float, gap: Float): Of
     val top = when {
         above >= safeArea.top -> above
         below + size <= safeArea.bottom -> below
-        // No clean spot either side (tiny window): at least stay inside the safe area
         else -> above.coerceAtMost(safeArea.bottom - size).coerceAtLeast(safeArea.top)
     }
     val left = (card.center.x - size / 2f)

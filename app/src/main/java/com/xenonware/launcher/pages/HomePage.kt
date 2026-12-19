@@ -30,9 +30,11 @@ sealed interface HomePage {
         override val id: String = "widgets"
         override val label: String = "Widgets"
         override val dockBehavior: DockBehavior = DockBehavior.AutoHide
-        override val type: PageType = PageType.OverlayCard
     }
 }
+
+/** Index of the single card page, or -1 when no page is a card. */
+fun List<HomePage>.cardIndex(): Int = indexOfFirst { it.type.isCard }
 
 enum class DockBehavior {
     Always,

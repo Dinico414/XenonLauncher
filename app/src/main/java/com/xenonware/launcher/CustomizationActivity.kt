@@ -114,7 +114,6 @@ class CustomizationActivity : ComponentActivity() {
                 CustomizationLayout(
                     onNavigateBack = { finish() },
                     viewModel = settingsViewModel,
-                    isLandscape = isLandscape,
                     layoutType = layoutType,
                     appSize = currentContainerSize
                 )

@@ -73,10 +73,12 @@ import com.xenonware.launcher.notification.NotificationManager
 import com.xenonware.launcher.notification.XenonNotificationService
 import com.xenonware.launcher.pages.PageRegistry
 import com.xenonware.launcher.ui.res.IconShape
+import com.xenonware.launcher.util.AppBubble
 import com.xenonware.launcher.util.AppDrawerGridSize
 import com.xenonware.launcher.util.AudioSpectrumAnalyzer
 import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.ColorUtils
+import com.xenonware.launcher.util.PrivilegedShell
 import com.xenonware.launcher.util.generateCustomIcon
 import com.xenonware.launcher.util.getIconPackMap
 import com.xenonware.launcher.util.loadIconFromPack
@@ -102,14 +104,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.Instant
-import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Calendar
 import java.util.Collections
 import java.util.Locale
@@ -234,6 +236,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
+            "suggestion_excluded_packages" -> {
+                _suggestionExcludedPackages.value = prefManager.suggestionExcludedPackages
+                refreshSuggestions(force = true)
+            }
             "app_suggestions_enabled" -> {
                 _appSuggestionsEnabled.value = prefManager.appSuggestionsEnabled
                 refreshSuggestions(force = true)
@@ -319,6 +325,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 NotificationManager.disableGrouping = prefManager.disableGrouping
             }
             "notification_delete_single_press" -> _notificationDeleteSinglePress.value = prefManager.notificationDeleteSinglePress
+            "bubble_shortcut_enabled" -> {
+                _bubbleShortcutEnabled.value = prefManager.bubbleShortcutEnabled
+                _hasPrivilegedShell.value = PrivilegedShell.isUsable()
+            }
             "notification_indicator_type" -> _notificationIndicatorType.value = prefManager.notificationIndicatorType
             "notification_message_type" -> _notificationMessageType.value = prefManager.notificationMessageType
             "temp_unit" -> {
@@ -396,12 +406,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     @Volatile
     private var usageAccessGranted: Boolean = appUsageRepository.hasUsageAccess()
 
-    /** Whether the user has granted "Usage access", which app suggestions depend on. */
-    val hasUsageAccess: Boolean
-        get() = usageAccessGranted
-
     private val _appSuggestionsEnabled = MutableStateFlow(prefManager.appSuggestionsEnabled)
     val appSuggestionsEnabled: StateFlow<Boolean> = _appSuggestionsEnabled
+
+    private val _suggestionExcludedPackages =
+        MutableStateFlow(prefManager.suggestionExcludedPackages)
+    val suggestionExcludedPackages: StateFlow<List<String>> = _suggestionExcludedPackages
 
     private val suggestionsJson = Json { ignoreUnknownKeys = true }
 
@@ -568,8 +578,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _appMenuOrder = MutableStateFlow(prefManager.appMenuOrder)
     val appMenuOrder: StateFlow<List<String>> = _appMenuOrder
 
+    /** Opt-in bubble action for the app long-press menu; needs Shizuku or root. */
+    private val _bubbleShortcutEnabled = MutableStateFlow(prefManager.bubbleShortcutEnabled)
+    val bubbleShortcutEnabled: StateFlow<Boolean> = _bubbleShortcutEnabled
+
+    /** Whether root or Shizuku is usable right now, so the menu only offers a working action. */
+    private val _hasPrivilegedShell = MutableStateFlow(PrivilegedShell.isUsable())
+    val hasPrivilegedShell: StateFlow<Boolean> = _hasPrivilegedShell
+
     fun setAppDrawerVisible(visible: Boolean) {
         _isAppDrawerVisible.value = visible
+        // Access can be granted or revoked in Shizuku's own app while the launcher stays alive, so
+        // re-check whenever the drawer opens instead of only when the preference changes.
+        if (visible) _hasPrivilegedShell.value = PrivilegedShell.isUsable()
     }
 
     private val _blackedOutModeEnabled = MutableStateFlow(prefManager.blackedOutModeEnabled)
@@ -1679,15 +1700,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshSuggestions(force = true)
     }
 
-    /** Clears every dismissal, letting previously suppressed apps compete for a slot again. */
-    fun resetSuggestionDismissals() {
-        prefManager.dismissedPredictions = ""
-        refreshSuggestions(force = true)
-    }
-
-    fun suggestionDismissalCount(): Int =
-        loadActiveDismissals(System.currentTimeMillis()).size
-
     private fun loadActiveDismissals(nowMillis: Long): List<DismissedPrediction> {
         val raw = prefManager.dismissedPredictions
         if (raw.isBlank()) return emptyList()
@@ -1721,21 +1733,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun resolvePredictions(predictions: List<AppPrediction>): List<AppInfo> {
         val apps = _apps.value
         if (apps.isEmpty()) return emptyList()
+        val excluded = suggestionExcludedPackages.value.toSet()
         val byPackage = apps.groupBy { it.packageName }
-        return predictions.mapNotNull { prediction ->
-            byPackage[prediction.packageName]?.minByOrNull { it.label.lowercase() }
-        }
-    }
-
-    fun setAppSuggestionsEnabled(enabled: Boolean) {
-        prefManager.appSuggestionsEnabled = enabled
-        _appSuggestionsEnabled.value = enabled
-        if (enabled) {
-            refreshSuggestions(force = true)
-        } else {
-            suggestionsJob?.cancel()
-            _suggestedApps.value = emptyList()
-        }
+        return predictions
+            .filterNot { it.packageName in excluded }
+            .mapNotNull { prediction ->
+                byPackage[prediction.packageName]?.minByOrNull { it.label.lowercase() }
+            }
     }
 
     private fun savePinnedApps() {
@@ -1767,6 +1771,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val context = getApplication<Application>()
         recordLaunch(packageName)
         context.startActivity(SplitScreenPickerActivity.intent(context, firstPackage = packageName))
+    }
+
+    fun launchAppInBubble(packageName: String, onFallbackToLaunch: () -> Unit = {}) {
+        val pkg = packageName.substringBefore("/")
+        viewModelScope.launch {
+            val opened = AppBubble.openAsync(pkg)
+            if (!opened) {
+                launchApp(packageName)
+                onFallbackToLaunch()
+            }
+        }
     }
 
     fun pinApp(packageName: String, atIndex: Int = -1) {

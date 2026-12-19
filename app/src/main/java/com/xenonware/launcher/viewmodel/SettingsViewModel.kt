@@ -43,6 +43,7 @@ import com.xenonware.launcher.pages.PageRegistry
 import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.util.AccessibilityUtils
 import com.xenonware.launcher.util.ClockFont
+import com.xenonware.launcher.util.PrivilegedShell
 import com.xenonware.launcher.util.UsageAccessUtils
 import com.xenonware.launcher.util.quantizeAppIconSizeScale
 import com.xenonware.launcher.util.quantizeClockSizeScale
@@ -83,6 +84,8 @@ data class PermissionStatus(
     val isGranted: Boolean,
     val permission: String,
 )
+
+const val PRIVILEGED_SHELL_PERMISSION = "com.xenonware.launcher.PRIVILEGED_SHELL"
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val sharedPreferenceManager = SharedPreferenceManager(application)
@@ -129,7 +132,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _hasUsageAccess = MutableStateFlow(UsageAccessUtils.hasUsageAccess(application))
     val hasUsageAccess: StateFlow<Boolean> = _hasUsageAccess.asStateFlow()
 
-    /** Usage access can only be toggled in system settings, so re-check when settings is shown. */
     fun refreshUsageAccess() {
         _hasUsageAccess.value = UsageAccessUtils.hasUsageAccess(getApplication())
     }
@@ -137,6 +139,24 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setAppSuggestionsEnabled(enabled: Boolean) {
         sharedPreferenceManager.appSuggestionsEnabled = enabled
         _appSuggestionsEnabled.value = enabled
+    }
+
+    private val _suggestionExcludedPackages =
+        MutableStateFlow(sharedPreferenceManager.suggestionExcludedPackages)
+    val suggestionExcludedPackages: StateFlow<List<String>> =
+        _suggestionExcludedPackages.asStateFlow()
+
+    private val _showSuggestionExclusionDialog = MutableStateFlow(false)
+    val showSuggestionExclusionDialog: StateFlow<Boolean> =
+        _showSuggestionExclusionDialog.asStateFlow()
+
+    fun setShowSuggestionExclusionDialog(show: Boolean) {
+        _showSuggestionExclusionDialog.value = show
+    }
+
+    fun setSuggestionExcludedPackages(packages: List<String>) {
+        sharedPreferenceManager.suggestionExcludedPackages = packages
+        _suggestionExcludedPackages.value = packages
     }
 
     // ── Home page registry (mirrors LauncherViewModel so settings can reorder pages live) ──────
@@ -236,6 +256,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 name = context.getString(R.string.usage_access),
                 isGranted = isUsageAccessGranted,
                 permission = Manifest.permission.PACKAGE_USAGE_STATS
+            ),
+            PermissionStatus(
+                name = context.getString(R.string.privileged_access),
+                isGranted = PrivilegedShell.isUsable(),
+                permission = PRIVILEGED_SHELL_PERMISSION
             )
         )
 
@@ -243,6 +268,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openPermissionSettings(context: Context, permission: String) {
+        if (permission == PRIVILEGED_SHELL_PERMISSION) {
+            requestPrivilegedShell()
+            return
+        }
         val intent = when (permission) {
             Manifest.permission.MANAGE_EXTERNAL_STORAGE -> {
                 try {
@@ -437,6 +466,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _notificationDeleteSinglePress = MutableStateFlow(sharedPreferenceManager.notificationDeleteSinglePress)
     val notificationDeleteSinglePress: StateFlow<Boolean> = _notificationDeleteSinglePress.asStateFlow()
 
+    private val _bubbleShortcutEnabled = MutableStateFlow(sharedPreferenceManager.bubbleShortcutEnabled)
+    val bubbleShortcutEnabled: StateFlow<Boolean> = _bubbleShortcutEnabled.asStateFlow()
+
+    private val _hasPrivilegedShell = MutableStateFlow(PrivilegedShell.isUsable())
+    val hasPrivilegedShell: StateFlow<Boolean> = _hasPrivilegedShell.asStateFlow()
+
+    private val _isRequestingPrivilegedShell = MutableStateFlow(false)
+    val isRequestingPrivilegedShell: StateFlow<Boolean> = _isRequestingPrivilegedShell.asStateFlow()
+
     private val _notificationImageSizeFactor = MutableStateFlow(sharedPreferenceManager.notificationImageSizeFactor)
 
     private val _notificationIndicatorType = MutableStateFlow(sharedPreferenceManager.notificationIndicatorType)
@@ -611,6 +649,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             "show_permanent_notifications" -> _showPermanentNotifications.value = sharedPreferenceManager.showPermanentNotifications
             "disable_grouping" -> _disableGrouping.value = sharedPreferenceManager.disableGrouping
             "notification_delete_single_press" -> _notificationDeleteSinglePress.value = sharedPreferenceManager.notificationDeleteSinglePress
+            "bubble_shortcut_enabled" -> _bubbleShortcutEnabled.value = sharedPreferenceManager.bubbleShortcutEnabled
             "notification_image_size_factor" -> _notificationImageSizeFactor.value = sharedPreferenceManager.notificationImageSizeFactor
             "notification_indicator_type" -> _notificationIndicatorType.value = sharedPreferenceManager.notificationIndicatorType
             "notification_message_type" -> _notificationMessageType.value = sharedPreferenceManager.notificationMessageType
@@ -734,7 +773,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _appLabelsEnabled.value = enabled
     }
 
-    /** Sets the drawer icon size, snapped to a slider step so the stored value and thumb agree. */
     fun setAppIconSizeScale(scale: Float) {
         val snapped = quantizeAppIconSizeScale(scale)
         sharedPreferenceManager.appIconSizeScale = snapped
@@ -867,6 +905,41 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setNotificationDeleteSinglePress(enabled: Boolean) {
         sharedPreferenceManager.notificationDeleteSinglePress = enabled
         _notificationDeleteSinglePress.value = enabled
+    }
+
+    fun setBubbleShortcutEnabled(enabled: Boolean) {
+        if (!enabled) {
+            sharedPreferenceManager.bubbleShortcutEnabled = false
+            _bubbleShortcutEnabled.value = false
+            return
+        }
+        if (_hasPrivilegedShell.value) {
+            sharedPreferenceManager.bubbleShortcutEnabled = true
+            _bubbleShortcutEnabled.value = true
+            return
+        }
+        requestPrivilegedShell()
+    }
+
+    fun requestPrivilegedShell() {
+        if (_isRequestingPrivilegedShell.value) return
+        _isRequestingPrivilegedShell.value = true
+        viewModelScope.launch {
+            try {
+                val granted = PrivilegedShell.requestAccess()
+                refreshPrivilegedShell()
+                if (granted && _hasPrivilegedShell.value) {
+                    sharedPreferenceManager.bubbleShortcutEnabled = true
+                    _bubbleShortcutEnabled.value = true
+                }
+            } finally {
+                _isRequestingPrivilegedShell.value = false
+            }
+        }
+    }
+
+    fun refreshPrivilegedShell() {
+        _hasPrivilegedShell.value = PrivilegedShell.isUsable()
     }
 
     fun setNotificationIndicatorType(type: Int) {

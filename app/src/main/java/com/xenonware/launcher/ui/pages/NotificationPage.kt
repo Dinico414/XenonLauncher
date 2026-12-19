@@ -569,7 +569,6 @@ fun NotificationPage(
     val portraitListState = rememberLazyListState()
     val portraitEventListState = rememberLazyListState()
 
-    // Hide keyboard when the main list is scrolled (outside the reply field)
     LaunchedEffect(landscapeListState.isScrollInProgress, portraitListState.isScrollInProgress) {
         if (landscapeListState.isScrollInProgress || portraitListState.isScrollInProgress) {
             focusManager.clearFocus()
@@ -583,7 +582,6 @@ fun NotificationPage(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                // If the user pulls down (available.y > 0) and the list is at the top (consumed.y == 0)
                 if (source == NestedScrollSource.UserInput && available.y > 10f && consumed.y == 0f) {
                     focusManager.clearFocus()
                 }
@@ -672,14 +670,12 @@ fun NotificationPage(
         }
     ) {
         if (useLandscapeLayout) {
-            // Landscape side-by-side layout
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = dockAreaHeight),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left Side: At a Glance
                 if (!hideAtAGlance) {
                     Box(
                         modifier = Modifier
@@ -688,9 +684,6 @@ fun NotificationPage(
                             .then(wholeScreenOffset)
                             .padding(horizontal = ExtraLargerPadding)
                             .onGloballyPositioned {
-                                // Only the *width* is taken from here (to right-align the pin
-                                // toggle). The height must come from the Row: this child
-                                // shrink-wraps to the At a Glance rows in both axes.
                                 atAGlanceSectionPos = it.positionInRoot()
                                 atAGlanceSectionWidth = it.size.width
                             }
@@ -699,14 +692,12 @@ fun NotificationPage(
                                 indication = null,
                                 onLongClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    // Approximation of center for menu anchor if no specific offset is provided by combinedClickable
                                     dropDownOffset = atAGlanceSectionPos + Offset(100f, 100f)
                                     showAtAGlanceMenu = true
                                 },
                                 onClick = {}
                             )
                     ) {
-                        // At a Glance itself, filling the whole pane.
                        Box(modifier = Modifier.fillMaxSize()) {
                             AtAGlance(
                                 currentTime = currentTime,
@@ -1042,6 +1033,8 @@ fun NotificationPage(
 
 @Composable
 private fun NotificationContent(
+    modifier: Modifier = Modifier,
+    contentOffset: Modifier,
     stateKey: String,
     label: String,
     listState: LazyListState,
@@ -1058,12 +1051,10 @@ private fun NotificationContent(
     replyingNotificationKey: String?,
     onReplyOpen: (String?) -> Unit,
     onReplyBounds: (Rect) -> Unit,
-    contentOffset: Modifier,
     overscrollConnection: NestedScrollConnection,
     onDismissNotification: (String) -> Unit,
     hazeState: HazeState? = null,
     topContentReserve: Dp = 0.dp,
-    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
 
@@ -1203,6 +1194,8 @@ private fun NotificationLazyList(
     topReserve: Dp = 0.dp,
     content: LazyListScope.() -> Unit
 ) {
+    val edgeFade = LargestSpacing
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1213,18 +1206,24 @@ private fun NotificationLazyList(
             Spacer(modifier = Modifier.height(topReserve / 2 + 4.dp))
         }
 
-        LazyColumn(
-            state = listState,
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
                 .weight(1f)
-                .nestedScroll(overscrollConnection)
-                .verticalEdgeFade(LargestSpacing)
-                .drawVerticalScrollbar(listState, MaterialTheme.colorScheme.primary),
-            verticalArrangement = Arrangement.spacedBy(SmallerSpacer, Alignment.Bottom),
-            contentPadding = PaddingValues(top = LargestPadding, bottom = LargestPadding),
-            content = content
-        )
+                .fillMaxWidth(),
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nestedScroll(overscrollConnection)
+                    .verticalEdgeFade(edgeFade)
+                    .drawVerticalScrollbar(listState, MaterialTheme.colorScheme.primary),
+                verticalArrangement = Arrangement.spacedBy(SmallerSpacer, Alignment.Bottom),
+                contentPadding = PaddingValues(top = LargestPadding, bottom = LargestPadding),
+                content = content
+            )
+        }
     }
 }
 

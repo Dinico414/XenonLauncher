@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.lifecycleScope
 import com.xenon.mylibrary.activity.BasePermissionActivity
 import com.xenon.mylibrary.res.AnimatedGradientBackground
 import com.xenon.mylibrary.res.PermissionScreen
@@ -37,8 +38,10 @@ import com.xenonware.launcher.ui.theme.XenonTheme
 import com.xenonware.launcher.util.AccessibilityUtils
 import com.xenonware.launcher.util.FontAxes
 import com.xenonware.launcher.util.FontType
+import com.xenonware.launcher.util.PrivilegedShell
 import com.xenonware.launcher.util.UsageAccessUtils
 import com.xenonware.launcher.util.createCustomFontFamily
+import kotlinx.coroutines.launch
 
 class PermissionActivity : BasePermissionActivity() {
 
@@ -257,6 +260,27 @@ class PermissionActivity : BasePermissionActivity() {
                 UsageAccessUtils.requestUsageAccess(context)
             },
             guideText = getString(R.string.usage_access_guide),
+            onInfoClick = {
+                AccessibilityUtils.openAppInfo(it)
+            }
+        ))
+
+        // Privileged access (Shizuku or root), only needed for the opt-in "open in bubble" action
+        add(PermissionItem(
+            name = getString(R.string.privileged_access),
+            description = getString(R.string.privileged_access_description),
+            isGranted = {
+                val granted = PrivilegedShell.isUsable()
+                if (!granted) currentPermissionName.value = getString(R.string.privileged_access)
+                granted
+            },
+            request = { _ ->
+                lifecycleScope.launch {
+                    PrivilegedShell.requestAccess()
+                    refreshTrigger.intValue++
+                }
+            },
+            guideText = getString(R.string.privileged_access_guide),
             onInfoClick = {
                 AccessibilityUtils.openAppInfo(it)
             }

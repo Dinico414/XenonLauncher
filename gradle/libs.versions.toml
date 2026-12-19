@@ -27,8 +27,10 @@ navigationCompose = "2.10.1"
 credentials = "1.6.0"
 credentialsPlayServicesAuth = "1.6.0"
 leakcanary = "1.0.0"
+shizuku = "13.1.5"
+hiddenApiBypass = "6.2"
 
-xenonCommons = "4.0-rc4"
+xenonCommons = "4.0"
 #noinspection UnusedVersionCatalogEntry
 xenonUi = "4.0"
 
@@ -75,6 +77,10 @@ googleid = { group = "com.google.android.libraries.identity.googleid", name = "g
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
 xenon-commons = { module = "com.github.Dinico414:Xenon-Commons", version.ref = "xenonCommons" }
 leakcanary = { group = "com.android.tools.studio.leakcanary", name = "leakcanary", version.ref = "leakcanary" }
+shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
+shizuku-aidl = { group = "dev.rikka.shizuku", name = "aidl", version.ref = "shizuku" }
+shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
+hiddenapibypass = { group = "org.lsposed.hiddenapibypass", name = "hiddenapibypass", version.ref = "hiddenApiBypass" }
 
 
 [plugins]

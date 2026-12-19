@@ -42,10 +42,7 @@ import com.xenon.mylibrary.res.DialogThemeSelection
 import com.xenon.mylibrary.res.DialogVersionNumber
 import com.xenon.mylibrary.res.ThemeSetting
 import com.xenon.mylibrary.theme.DeviceConfigProvider
-import com.xenon.mylibrary.theme.LayoutType
-import com.xenon.mylibrary.theme.LocalDeviceConfig
 import com.xenon.mylibrary.theme.coverValue
-import com.xenon.mylibrary.theme.isAppBarExpandable
 import com.xenon.mylibrary.values.IconSizeMedium
 import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.MediumPadding
@@ -78,8 +75,6 @@ import dev.chrisbanes.haze.rememberHazeState
 fun Settings(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel,
-    layoutType: LayoutType,
-    isLandscape: Boolean,
     onNavigateToDeveloperOptions: () -> Unit,
     state: SignInState,
     onSignInClick: () -> Unit,
@@ -178,16 +173,11 @@ fun Settings(
             viewModel.applyCoverTheme(containerSize)
         }
 
-        val isCompact =
-            LocalDeviceConfig.current.isCommunicator || LocalDeviceConfig.current.isMindOne
         val density = LocalDensity.current
         val appHeight = with(density) { containerSize.height.toDp() }
 
-        val isAppBarExpandable = isAppBarExpandable(
-            layoutType = layoutType,
-            isLandscape = isLandscape,
-            isCompactDevice = isCompact,
-            appHeight = appHeight
+        val isAppBarExpandable = com.xenon.mylibrary.theme.rememberIsAppBarExpandable(
+            windowHeightDp = appHeight,
         )
 
         val hazeState = rememberHazeState()

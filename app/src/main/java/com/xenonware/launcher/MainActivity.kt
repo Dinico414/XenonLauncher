@@ -99,6 +99,7 @@ import com.xenonware.launcher.model.FabAction
 import com.xenonware.launcher.notification.LauncherNotification
 import com.xenonware.launcher.pages.HomePage
 import com.xenonware.launcher.pages.PageRegistry
+import com.xenonware.launcher.pages.cardIndex
 import com.xenonware.launcher.pages.cardProgress
 import com.xenonware.launcher.pages.pageMotion
 import com.xenonware.launcher.pages.rememberVirtualPagePosition
@@ -184,6 +185,9 @@ private class FrameStats {
 private const val MAX_ANIMATED_PAGE_JUMP = 3
 
 private const val BlurRadius = 30f
+
+private val SnackbarGap = 16.dp
+
 
 class MainActivity : ComponentActivity() {
     private val viewModel: LauncherViewModel by viewModels()
@@ -891,6 +895,8 @@ fun LauncherScreen(
 
     var notificationShift by remember { mutableFloatStateOf(0f) }
 
+    var dockRisePx by remember { mutableIntStateOf(0) }
+
     val replyingNotificationKey by viewModel.replyingNotificationKey.collectAsState()
     val isReplyingToNotification = replyingNotificationKey != null
 
@@ -908,12 +914,12 @@ fun LauncherScreen(
         label = "blurProgress"
     )
 
+    val cardPageIndex = pages.cardIndex()
     val mediaIndex = pages.indexOfFirst { it == HomePage.Media }
     val mediaProgress: () -> Float = {
         if (showBootWelcome || mediaIndex < 0) 0f
         else cardProgress(pagePosition(), mediaIndex, pages.size)
     }
-
     val pageTypes = remember(pages) { pages.map { it.type } }
     val currentPosition by rememberUpdatedState(pagePosition)
     val blurAvailable = rememberBlurAvailable() && blurSetting && !showBootWelcome
@@ -999,6 +1005,7 @@ fun LauncherScreen(
                                     pageIndex = physicalPage,
                                     type = page.type,
                                     pageCount = pages.size,
+                                    cardIndex = cardPageIndex,
                                 )
 
                             when (page) {
@@ -1087,7 +1094,6 @@ fun LauncherScreen(
                             isGridLayout = isGridLayout,
                             onToggleLayout = { viewModel.setGridLayout(!isGridLayout) },
                             appDrawerGridSize = appDrawerGridSize,
-                            onGridSizeChange = { viewModel.setAppDrawerGridSize(it) },
                             onOpenGridSizeDialog = { showGridSizeDialog = true },
                             iconSizeScale = appIconSizeScale,
                             onProgress = { drawerInteractiveProgress = it },
@@ -1130,10 +1136,21 @@ fun LauncherScreen(
                 )
 
                 val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                val snackbarBottomPadding = if (isAppDrawerVisible) {
-                    navBarHeight + 24.dp
+
+                val dockVisible = if (isAppDrawerVisible) {
+                    !isDockHiddenByAppDrawer && (!shouldAnimateDockOff || isDockVisibleByScroll)
                 } else {
-                    navBarHeight + 88.dp
+                    !isDockHiddenByPage
+                }
+                val dockRise = if (dockVisible && dockRisePx > 0) {
+                    with(density) { dockRisePx.toDp() }
+                } else {
+                    NoSpacing
+                }
+                val snackbarBottomPadding = if (dockRise > NoSpacing) {
+                    dockRise + SnackbarGap
+                } else {
+                    navBarHeight + SnackbarGap
                 }
 
                 SnackbarHost(
@@ -1201,7 +1218,8 @@ fun LauncherScreen(
                     dockSafeDrawImeHardwareKeyboardOnly = dockSafeDrawImeHardwareKeyboardOnly,
                     onUnpinApp = { viewModel.unpinApp(it) },
                     onPinApp = { pkg, index -> viewModel.pinApp(pkg, index) },
-                    onReorderApp = { from, to -> viewModel.reorderPinnedApp(from, to) }
+                    onReorderApp = { from, to -> viewModel.reorderPinnedApp(from, to) },
+                    onDockRiseChanged = { dockRisePx = it }
                 )
             }
 

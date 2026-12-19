@@ -100,6 +100,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -215,7 +216,7 @@ fun NotificationItem(
     onSwipeActiveChange: (Boolean) -> Unit = {},
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
-    forceRounded: Boolean = false
+    forceRounded: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
@@ -243,11 +244,6 @@ fun NotificationItem(
     val finalContrastColor = remember(finalAppColor) { ColorUtils.getContrastColor(finalAppColor) }
     var expanded by remember { mutableStateOf(false) }
 
-    // Whether the collapsed card is actually hiding anything. A notification whose title fits on
-    // one line and whose body fits on two has nothing to reveal, so expanding it would produce an
-    // identical-looking card - which is exactly the state that used to expose a pointless expander.
-    // Both texts report their own truncation from the real measured layout, so this can never be
-    // fooled by a long-but-fitting string or a character-count heuristic.
     var titleTruncated by remember(notification.key) { mutableStateOf(false) }
     var bodyTruncated by remember(notification.key) { mutableStateOf(false) }
 
@@ -273,6 +269,9 @@ fun NotificationItem(
 
     val largeRadius = ExtraLargerCornerRadius
     val smallRadius = MediumSmallerCornerRadius
+
+    var cardSize by remember { mutableStateOf(Size.Zero) }
+    var cardBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
 
     val currentOffsetAbove by rememberUpdatedState(offsetAbove)
     val currentOffsetBelow by rememberUpdatedState(offsetBelow)
@@ -344,6 +343,7 @@ fun NotificationItem(
         topStart = topStartRadius, topEnd = topEndRadius,
         bottomStart = bottomStartRadius, bottomEnd = bottomEndRadius
     )
+
 
     DisposableEffect(notification.key) {
         onDispose {
@@ -437,10 +437,11 @@ fun NotificationItem(
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned {
-                if (isReplyTarget) currentOnReplyBoundsChanged(it.boundsInRoot())
+                val bounds = it.boundsInRoot()
+                cardBoundsInRoot = bounds
+                if (isReplyTarget) currentOnReplyBoundsChanged(bounds)
             }
             .graphicsLayer {
-                // Stay visible longer during dismissal to show the flight animation
                 val fadeThreshold = if (isDismissing) dismissThreshold * 12f else dismissThreshold * 4f
                 alpha = (1f - (abs(offsetX.value) / fadeThreshold)).coerceIn(0f, 1f)
             }
@@ -451,6 +452,7 @@ fun NotificationItem(
                 .fillMaxWidth()
                 .padding(horizontal = LargestPadding)
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .onSizeChanged { cardSize = Size(it.width.toFloat(), it.height.toFloat()) }
                 .blockHorizontalPagerSwipe()
                 .pointerInput(notification.key) {
                     awaitEachGesture {
@@ -479,9 +481,17 @@ fun NotificationItem(
                     }
                 },
             shape = mainShape,
-            color = colorScheme.surfaceBright.copy(alpha = 0.8f),
+            color = Color.Transparent,
         ) {
-            Column(modifier = Modifier.padding(LargestPadding)) {
+
+            Box(modifier = Modifier.clip(mainShape)) {
+
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(colorScheme.surfaceBright.copy(alpha = 0.8f))
+                )
+                Column(modifier = Modifier.padding(LargestPadding)) {
                 Row(
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(LargeMediumSpacer),
@@ -540,11 +550,7 @@ fun NotificationItem(
                                 maxLines = if (expanded) 3 else 1,
                                 overflow = TextOverflow.Ellipsis,
                                 onTextLayout = { layout ->
-                                    // Only the collapsed layout is meaningful: while expanded the
-                                    // cap is higher, so measuring then would report a false
-                                    // "fits" and retract the expander that is in use.
                                     if (!expanded) {
-                                        // Capped at 1 line: any extra line means it is cut off.
                                         titleTruncated = layout.lineCount > 1 || layout.isLineEllipsized(0)
                                     }
                                 }
@@ -552,7 +558,6 @@ fun NotificationItem(
                         }
                     }
 
-                    // Sender Icon / Profile Picture (Same size as package icon, stays in row)
                     val showSenderIcon = if (expanded) {
                         notification.senderIcon != null
                     } else {
@@ -579,8 +584,6 @@ fun NotificationItem(
                         }
                     }
 
-                    // Collapsed Media Thumbnail. Shown for any mediaImage - including a bare
-                    // surrogate icon - since that is the only place it appears while collapsed.
                     if (!expanded && notification.mediaImage != null) {
                         val thumbnailBitmap = remember(notification.key, notification.mediaImage, thumbSizePx) {
                             NotificationBitmapCache.get(
@@ -604,7 +607,6 @@ fun NotificationItem(
                         }
                     }
 
-                    // Timestamp / Expand Button Area.
                     val canExpand = canExpandNotification(
                         hasActions = notification.actions.isNotEmpty(),
                         titleTruncated = titleTruncated,
@@ -612,9 +614,6 @@ fun NotificationItem(
                         hasExpandablePicture = notification.hasExpandablePicture
                     )
 
-                    // Truncation is only known after the first layout. If a notification loses its
-                    // last reason to expand (a new message that is shorter, an image that got
-                    // dropped) while it is open, fold it back rather than stranding it expanded.
                     LaunchedEffect(canExpand) {
                         if (!canExpand) expanded = false
                     }
@@ -628,8 +627,6 @@ fun NotificationItem(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .height(ExtraLargestSpacing)
-                                // Only a real expander gets the pill background, so the tint always
-                                // marks something that actually does something when tapped.
                                 .then(
                                     if (canExpand) {
                                         Modifier
@@ -665,7 +662,6 @@ fun NotificationItem(
                     }
                 }
 
-                // Message content (Below the top row)
                 val hasTitle = !notification.title.isNullOrBlank()
                 val bodyText = if (hasTitle) notification.text else null
 
@@ -677,19 +673,14 @@ fun NotificationItem(
                         maxLines = if (expanded) 10 else 2,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { layout ->
-                            // Same reasoning as the title: the collapsed cap is 2 lines, so only
-                            // that layout tells us whether expanding would reveal more text.
                             if (!expanded) {
                                 bodyTruncated = layout.lineCount > 2 ||
                                         layout.isLineEllipsized(layout.lineCount - 1)
                             }
                         },
-                        modifier = Modifier.padding(top = SmallPadding) // Starts at the very beginning
+                        modifier = Modifier.padding(top = SmallPadding)
                     )
                 }
-
-                // Expanded Media (Big) with Aspect Ratio. Enlarging a bare surrogate icon would
-                // just be a blurry blow-up, so only a real picture is shown here.
                 if (expanded && notification.hasExpandablePicture && notification.mediaImage != null) {
                     val mediaBitmap = remember(notification.key, notification.mediaImage, mediaSizePx) {
                         NotificationBitmapCache.get(
@@ -700,7 +691,6 @@ fun NotificationItem(
                             tag = "media"
                         )
                     }
-                    // Derived from the bitmap instead of written to state during composition.
                     val aspectRatio = mediaBitmap
                         ?.let { (it.width.toFloat() / it.height.toFloat()).coerceIn(0.2f, 2.5f) }
                         ?: (16f / 9f)
@@ -912,6 +902,7 @@ fun NotificationItem(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -936,19 +927,6 @@ fun Modifier.drawTextFieldScrollbar(
     }
 }
 
-/**
- * Decides whether a notification card should offer an expander.
- *
- * Expanding is only worth offering when it reveals something the collapsed card is hiding:
- *  - [hasActions] - the action buttons and reply field only exist in the expanded state.
- *  - [titleTruncated] / [bodyTruncated] - reported by the measured layouts, so a long-but-fitting
- *    string no longer counts as hidden content the way a character count did.
- *  - [hasExpandablePicture] - a real picture shown larger, as opposed to the surrogate icon that
- *    the collapsed row already draws at full size.
- *
- * A notification with none of these is completely represented by its collapsed card, so tapping
- * to expand it would look like nothing happened.
- */
 internal fun canExpandNotification(
     hasActions: Boolean,
     titleTruncated: Boolean,

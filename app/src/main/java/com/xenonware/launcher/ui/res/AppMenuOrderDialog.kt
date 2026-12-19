@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -112,6 +113,7 @@ fun AppMenuOrderDialog(
                         AppMenuItem.EDIT -> stringResource(R.string.edit)
                         AppMenuItem.HIDE -> stringResource(R.string.hide)
                         AppMenuItem.SPLIT_SCREEN -> stringResource(R.string.split_screen)
+                        AppMenuItem.BUBBLE -> stringResource(R.string.bubble)
                         AppMenuItem.DISMISS_SUGGESTION -> stringResource(R.string.dismiss_suggestion)
                     }
                     val icon = when (menuItem) {
@@ -120,6 +122,7 @@ fun AppMenuOrderDialog(
                         AppMenuItem.EDIT -> Icons.Rounded.Edit
                         AppMenuItem.HIDE -> Icons.Rounded.Visibility
                         AppMenuItem.SPLIT_SCREEN -> Icons.Rounded.VerticalSplit
+                        AppMenuItem.BUBBLE -> Icons.Rounded.ChatBubbleOutline
                         AppMenuItem.DISMISS_SUGGESTION -> Icons.Rounded.VisibilityOff
                     }
 

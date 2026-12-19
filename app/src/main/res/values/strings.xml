@@ -44,12 +44,14 @@
     <string name="usage_access">Usage Access</string>
     <string name="usage_access_description">Rank suggested apps by how often and when you actually use them.</string>
     <string name="usage_access_restricted_description">Usage access is blocked for this app. Open app info to allow it.</string>
-    <string name="usage_access_guide">Needed for app suggestions. Choose Xenon Launcher and enable "Permit usage access".</string>
+    <string name="usage_access_guide">Needed for app suggestions. Choose Xenon Launcher and enable \"Permit usage access\".</string>
     <string name="app_suggestions">App Suggestions</string>
-    <string name="app_suggestions_description">Suggest apps based on your usage and the time of day.</string>
+    <string name="app_suggestions_description">Suggest apps based on your usage.</string>
     <string name="app_suggestions_needs_usage_access">Grant usage access to enable suggestions.</string>
-    <string name="app_suggestions_disabled">Suggestions are off. Only recent apps are shown.</string>
+    <string name="app_suggestions_disabled">Suggestions are off.</string>
     <string name="dismiss_suggestion">Dismiss suggestion</string>
+    <string name="suggestion_exclusions_description">Choose which apps never appear in suggestions.</string>
+    <string name="suggestion_exclusions_count">%1$d apps filtered out of suggestions.</string>
     <string name="media">Media</string>
     <string name="time">Time</string>
     <string name="date">Date</string>
@@ -403,6 +405,13 @@
     <string name="privacy_policy_description">Read privacy policy here</string>
     <string name="split_screen">Split screen</string>
     <string name="bubble">Bubble</string>
+    <string name="bubble_shortcut">Open in bubble</string>
+    <string name="bubble_shortcut_description">Adds a Bubble action below Split screen in the app menu.</string>
+    <string name="bubble_shortcut_needs_privilege">Needs Shizuku or root. Tap to request access.</string>
+    <string name="bubble_shortcut_granted">Ready. Bubbles must also be enabled in Settings.</string>
+    <string name="privileged_access">Privileged access</string>
+    <string name="privileged_access_description">Shizuku or root, used for the Open in bubble shortcut.</string>
+    <string name="privileged_access_guide">Install Shizuku from the Play Store and start it over Wireless debugging or ADB, then tap here to grant this app access. Root works too.</string>
     <string name="split_screen_pick_app">Choose an app for the other half</string>
     <string name="split_screen_close">Close</string>
 

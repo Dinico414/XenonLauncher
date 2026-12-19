@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         applicationId = "com.xenonware.launcher"
-        minSdk = 33
+        minSdk = 31
         targetSdk = 38
         versionCode = 2
         versionName = "1.2"
@@ -98,4 +98,10 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     debugImplementation(libs.leakcanary)
     implementation(libs.material.kolor)
+
+    // Privileged shell access for the opt-in "open in bubble" shortcut. The user must install
+    // Shizuku (or grant root); nothing here works without that, and nothing else depends on it.
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.aidl)
+    implementation(libs.shizuku.provider)
 }
