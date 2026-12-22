@@ -76,6 +76,7 @@ import com.xenon.mylibrary.values.SmallerSpacer
 import com.xenon.mylibrary.values.SmallestStroke
 import com.xenonware.launcher.R
 import com.xenonware.launcher.model.AppInfo
+import com.xenonware.launcher.model.key
 import com.xenonware.launcher.notification.LauncherNotification
 import com.xenonware.launcher.ui.res.notification.NotificationBadge
 import com.xenonware.launcher.util.LocalDragDropState
@@ -213,7 +214,7 @@ fun FixedAppSection(
 
     val isDragging = dragDropState.isDragging
 
-    val orderKey = remember(apps) { apps.joinToString("|") { "${it.packageName}/${it.className}" } }
+    val orderKey = remember(apps) { apps.joinToString("|") { it.key } }
     var commit by remember { mutableStateOf<DropCommit?>(null) }
 
     val activeCommit = commit?.takeIf { it.orderKey == orderKey }
@@ -473,7 +474,7 @@ fun FixedAppSection(
 
                                         when {
                                             isOutside ->
-                                                if (sourceIdx != -1) currentOnUnpinApp(if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName)
+                                                if (sourceIdx != -1) currentOnUnpinApp(app.key)
 
                                             sourceIdx == -1 ->
                                                 if (targetIdx != -1) currentOnPinApp(
@@ -537,13 +538,13 @@ fun FixedAppSection(
                     verticalAlignment = Alignment.CenterVertically,
                     contentPadding = PaddingValues(horizontal = MediumLargePadding)
                 ) {
-                    itemsIndexed(apps, key = { _, app -> "${app.packageName}/${app.className}" }) { index, app ->
-                        val iconBitmap = remember(app.packageName, app.className, app.icon) {
+                    itemsIndexed(apps, key = { _, app -> app.key }) { index, app ->
+                        val iconBitmap = remember(app.key, app.icon) {
                             app.icon?.toBitmap()?.asImageBitmap()
                         }
 
-                        val appKey = if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
-                        val draggedKey = dragDropState.draggedApp?.let { if (it.className.isNotEmpty()) "${it.packageName}/${it.className}" else it.packageName }
+                        val appKey = app.key
+                        val draggedKey = dragDropState.draggedApp?.key
 
                         val isBeingDragged = isDragging && appKey == draggedKey
 
@@ -617,9 +618,9 @@ fun FixedAppSection(
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .clip(CircleShape)
-                                                .pointerInput("${app.packageName}/${app.className}") {
+                                                .pointerInput(app.key) {
                                                     detectTapGestures(
-                                                        onTap = { onAppClick(if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName) }
+                                                        onTap = { onAppClick(app.key) }
                                                     )
                                                 },
                                             contentScale = ContentScale.Fit

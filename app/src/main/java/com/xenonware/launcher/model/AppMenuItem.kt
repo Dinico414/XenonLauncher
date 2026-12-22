@@ -8,12 +8,24 @@ enum class AppMenuItem(val id: String) {
     SPLIT_SCREEN("split_screen"),
     BUBBLE("bubble"),
     FREEFORM("freeform"),
-    DISMISS_SUGGESTION("dismiss_suggestion");
+    DISMISS_SUGGESTION("dismiss_suggestion"),
+
+    REMOVE_SHORTCUT("remove_shortcut");
 
     companion object {
         fun fromId(id: String): AppMenuItem? = entries.find { it.id == id }
 
         val DEFAULT_ORDER =
-            listOf(UNINSTALL, APP_INFO, EDIT, HIDE, SPLIT_SCREEN, FREEFORM, BUBBLE, DISMISS_SUGGESTION)
+            listOf(
+                UNINSTALL,
+                APP_INFO,
+                EDIT,
+                HIDE,
+                SPLIT_SCREEN,
+                FREEFORM,
+                BUBBLE,
+                DISMISS_SUGGESTION,
+                REMOVE_SHORTCUT,
+            )
     }
 }

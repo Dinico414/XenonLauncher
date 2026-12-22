@@ -15,8 +15,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.content.pm.ShortcutInfo
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.database.ContentObserver
@@ -29,6 +31,7 @@ import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.provider.CalendarContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.MediaStore
@@ -37,6 +40,7 @@ import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.util.Log
 import android.util.Size
+import android.widget.Toast
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntSize
@@ -57,6 +61,7 @@ import com.xenonware.launcher.data.AppUsageRepository
 import com.xenonware.launcher.data.DismissDuration
 import com.xenonware.launcher.data.DismissedPrediction
 import com.xenonware.launcher.data.LauncherCache
+import com.xenonware.launcher.data.PinnedShortcutStore
 import com.xenonware.launcher.data.SharedPreferenceManager
 import com.xenonware.launcher.media.MediaControllerManager
 import com.xenonware.launcher.media.MediaState
@@ -67,8 +72,10 @@ import com.xenonware.launcher.model.FabAction
 import com.xenonware.launcher.model.SearchHistoryEntry
 import com.xenonware.launcher.model.SearchHistoryType
 import com.xenonware.launcher.model.SearchResult
+import com.xenonware.launcher.model.ShortcutKeys
 import com.xenonware.launcher.model.WidgetItem
 import com.xenonware.launcher.model.WidgetPickerItemData
+import com.xenonware.launcher.model.key
 import com.xenonware.launcher.notification.NotificationManager
 import com.xenonware.launcher.notification.XenonNotificationService
 import com.xenonware.launcher.pages.PageRegistry
@@ -186,6 +193,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         private val sharedApps = MutableStateFlow<List<AppInfo>>(emptyList())
 
         val launchableApps: StateFlow<List<AppInfo>> = sharedApps
+
+        private val appReloadRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+        val appReloads: SharedFlow<Unit> = appReloadRequests
+
+        fun requestAppReload() {
+            appReloadRequests.tryEmit(Unit)
+        }
     }
 
     private val prefManager = SharedPreferenceManager(application)
@@ -586,23 +601,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _appMenuOrder = MutableStateFlow(prefManager.appMenuOrder)
     val appMenuOrder: StateFlow<List<String>> = _appMenuOrder
 
-    /** Opt-in bubble action for the app long-press menu; needs Shizuku or root. */
     private val _bubbleShortcutEnabled = MutableStateFlow(prefManager.bubbleShortcutEnabled)
     val bubbleShortcutEnabled: StateFlow<Boolean> = _bubbleShortcutEnabled
 
-    /** Opt-in freeform window action for the app long-press menu; needs Shizuku or root. */
     private val _freeformShortcutEnabled = MutableStateFlow(prefManager.freeformShortcutEnabled)
     val freeformShortcutEnabled: StateFlow<Boolean> = _freeformShortcutEnabled
 
-    /** Whether root or Shizuku is usable right now, so the menu only offers a working action. */
     private val _hasPrivilegedShell = MutableStateFlow(PrivilegedShell.isUsable())
     val hasPrivilegedShell: StateFlow<Boolean> = _hasPrivilegedShell
 
-    /**
-     * Whether the device can create WMShell bubbles at all. False on Android 12, where the
-     * `statusbar wmshell-passthrough bubbles` command does not exist, so the action is hidden
-     * there instead of failing when tapped.
-     */
     private val _bubbleSupported = MutableStateFlow(false)
     val bubbleSupported: StateFlow<Boolean> = _bubbleSupported
 
@@ -610,19 +617,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val usable = withContext(Dispatchers.IO) { PrivilegedShell.isUsable() }
             _hasPrivilegedShell.value = usable
-            // Probing needs the privileged shell, so only bother once access actually exists.
-            _bubbleSupported.value = if (usable) {
-                withContext(Dispatchers.IO) { AppBubble.isSupported() }
-            } else {
-                false
+            val surface = withContext(Dispatchers.IO) { AppBubble.isSurfaceAvailable() }
+            if (!surface) {
+                _bubbleSupported.value = false
+                return@launch
             }
+
+            _bubbleSupported.value = !usable || withContext(Dispatchers.IO) { AppBubble.isSupported() }
         }
     }
 
     fun setAppDrawerVisible(visible: Boolean) {
         _isAppDrawerVisible.value = visible
-        // Access can be granted or revoked in Shizuku's own app while the launcher stays alive, so
-        // re-check whenever the drawer opens instead of only when the preference changes.
         if (visible) {
             AppBubble.invalidate()
             refreshWindowCapabilities()
@@ -874,6 +880,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         restoreCachedCalendarEvents()
         startTimeUpdates()
 
+        viewModelScope.launch {
+            appReloads.collect {
+                if (!initialized.get()) return@collect
+                if (_isForeground.value) loadApps(PACKAGE_EVENT_DEBOUNCE_MS) else appsDirty = true
+            }
+        }
+
         finishInitialization()
     }
 
@@ -931,7 +944,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             loadAvailableCalendars()
             loadCalendarEvents()
             calendarDirty = false
-            if (appsDirty) {
+            if (appsDirty || PinnedShortcutStore.wasRecentlyAccepted()) {
                 appsDirty = false
                 loadApps()
             }
@@ -1450,13 +1463,76 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val removed = appMemCache.keys.filter { it !in seenKeys }
             removed.forEach { appMemCache.remove(it) }
 
-            publishApps(appList)
+            publishApps(appList, loadPinnedShortcutApps(context, overrides, currentShape))
 
             if (rebuilt.isNotEmpty() || removed.isNotEmpty()) {
                 rebuilt.forEach { cache.saveIcon(it.key, it.info.icon) }
                 removed.forEach { cache.deleteIcon(it) }
                 cache.saveApps(appMemCache.values)
             }
+        }
+    }
+
+    private fun loadPinnedShortcutApps(
+        context: Context,
+        overrides: Map<String, AppOverride>,
+        iconShape: IconShape,
+    ): List<AppInfo> {
+        val apps = PinnedShortcutStore.readPinnedShortcuts(context)
+        if (apps.isEmpty()) return emptyList()
+
+        val launcherApps = runCatching { context.getSystemService(LauncherApps::class.java) }.getOrNull()
+        val density = context.resources.displayMetrics.densityDpi
+
+        return apps.mapNotNull { info ->
+            runCatching {
+                val pkgName = info.getPackage()
+                val label = info.shortLabel?.toString()?.takeIf { it.isNotBlank() }
+                    ?: info.longLabel?.toString()?.takeIf { it.isNotBlank() }
+                    ?: pkgName
+
+                val baseIcon = launcherApps?.getShortcutIconDrawable(info, density)
+                    ?: runCatching { context.packageManager.getApplicationIcon(pkgName) }.getOrNull()
+
+                val entry = AppInfo(
+                    name = label,
+                    packageName = pkgName,
+                    label = label,
+                    className = "",
+                    shortcutInfo = info,
+                )
+
+                val override = overrides[entry.key] ?: overrides[pkgName]
+                if (baseIcon == null) {
+                    entry
+                } else if (override != null) {
+                    val overrideIcon = if (override.iconPackPackage != null && override.iconResourceName != null) {
+                        loadIconFromPack(context, override.iconPackPackage, override.iconResourceName) ?: baseIcon
+                    } else {
+                        baseIcon
+                    }
+                    val customIcon = generateCustomIcon(context, overrideIcon, override, iconShape)
+                    entry.copy(
+                        icon = customIcon?.let { cache.rasterize(it) },
+                        label = override.customName ?: label,
+                        isCustomized = true,
+                        color = customIcon?.let { computeAppColor(it) },
+                    )
+                } else {
+                    val normalized = normalizeIcon(context, baseIcon)
+                    val shaped = generateCustomIcon(
+                        context,
+                        normalized,
+                        AppOverride(),
+                        iconShape,
+                    )
+                    val finalIcon = shaped ?: normalized
+                    entry.copy(
+                        icon = finalIcon?.let { cache.rasterize(it) },
+                        color = finalIcon?.let { computeAppColor(it) },
+                    )
+                }
+            }.getOrNull()
         }
     }
 
@@ -1509,9 +1585,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun publishApps(appList: List<AppInfo>) {
-        _allApps.value = appList
-        _apps.value = appList.filter { it.packageName !in _hiddenApps.value }
+    private fun publishApps(appList: List<AppInfo>, pinnedShortcuts: List<AppInfo> = emptyList()) {
+        val combined = if (pinnedShortcuts.isEmpty()) {
+            appList
+        } else {
+            val activityKeys = appList.mapTo(HashSet()) { it.key }
+            (appList + pinnedShortcuts.filter { it.key !in activityKeys }).sortedBy { it.label.lowercase() }
+        }
+
+        _allApps.value = combined
+        _apps.value = combined.filter { it.packageName !in _hiddenApps.value }
         sharedApps.value = _apps.value
 
         val savedPinnedPkgs = prefManager.pinnedApps
@@ -1519,7 +1602,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             seedDockWithDefaultApps()
         } else {
             markDockDefaultsSeeded()
-            _pinnedApps.value = resolvePinnedApps(savedPinnedPkgs, appList)
+            _pinnedApps.value = resolvePinnedApps(savedPinnedPkgs, combined)
         }
         loadRecentlyOpened()
         refreshSuggestions()
@@ -1527,15 +1610,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun resolvePinnedApps(savedPinnedPkgs: List<String>, appList: List<AppInfo>): List<AppInfo> =
         savedPinnedPkgs.mapNotNull { key ->
-            appList.find { app ->
-                val appKey = if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
-                appKey == key
-            } ?: appList.find { it.packageName == key && it.className.isEmpty() }
-            ?: appList.find { it.packageName == key } // Last resort fallback
+            appList.find { it.key == key }
+                ?: appList.find { it.packageName == key }
         }
 
-    private fun appKeyOf(app: AppInfo): String =
-        if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
+    private fun appKeyOf(app: AppInfo): String = app.key
 
     private fun seedDockWithDefaultApps() {
         if (prefManager.dockDefaultsSeeded) return
@@ -1546,7 +1625,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .filter { it in visiblePackages }
             .mapNotNull { pkg ->
                 _apps.value.find { it.packageName == pkg && it.className.isNotEmpty() }
-                    ?: _apps.value.find { it.packageName == pkg }
             }
 
         markDockDefaultsSeeded()
@@ -1571,6 +1649,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } catch (_: Exception) {
             null
         }
+        val browserProbeUrls = listOf("https://www.google.com", "http://www.google.com")
+
+        fun browserCandidate(): String? {
+            browserProbeUrls.forEach { url ->
+                defaultFor(Intent(Intent.ACTION_VIEW, url.toUri()))?.let { return it }
+            }
+            return try {
+                pm.queryIntentActivities(
+                    Intent(Intent.ACTION_VIEW, browserProbeUrls.first().toUri()),
+                    0,
+                ).map { it.activityInfo.packageName }
+                    .firstOrNull { it != context.packageName && it != RESOLVER_PACKAGE }
+            } catch (_: Exception) {
+                null
+            }
+        }
 
         val dialer = try {
             (context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager)
@@ -1583,8 +1677,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } catch (_: Exception) {
             null
         }
-        val browser = defaultFor(Intent(Intent.ACTION_VIEW, "http://".toUri()))
+
+        val browser = browserCandidate()
+
         val camera = defaultFor(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
+
+        Log.d(
+            TAG,
+            "Dock defaults: dialer=$dialer sms=$sms browser=$browser camera=$camera",
+        )
 
         return orderedDefaultDockPackages(dialer, sms, browser, camera)
     }
@@ -1647,8 +1748,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         prefManager.appUsage = filteredEntries.joinToString(",")
         loadRecentlyOpened()
-        // Our own launch is the most reliable signal there is, so do not wait for the system
-        // event log to catch up before the row reflects it.
         refreshSuggestions(force = true)
     }
 
@@ -1669,16 +1768,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .sortedByDescending { it.second }
             .map { it.first }
 
-        val byKey = _apps.value.associateBy { if (it.className.isNotEmpty()) "${it.packageName}/${it.className}" else it.packageName }
+        val byKey = _apps.value.associateBy { it.key }
         _recentlyOpened.value = recentApps.mapNotNull { byKey[it] ?: _apps.value.find { app -> app.packageName == it } }
     }
 
-    /**
-     * Recomputes the suggested-app row from device usage history.
-     *
-     * Rescans at most once per [minIntervalMillis] unless [force] is set, so this is cheap to call
-     * on resume and after every launch.
-     */
     fun refreshSuggestions(
         force: Boolean = false,
         minIntervalMillis: Long = SUGGESTION_REFRESH_INTERVAL_MS,
@@ -1703,24 +1796,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             } else {
                 emptyList()
             }
-
-            // Over-fetch above and trim here, so apps that are hidden or uninstalled never leave
-            // a gap in the row.
             _suggestedApps.value = wanted.take(SUGGESTION_LIMIT)
         }
     }
 
-    /**
-     * Suppresses an app in the suggestion row for [duration].
-     *
-     * Launcher3 exposes this as "Dismiss suggestion" on the long-press menu: without it the row is
-     * a black box the user cannot correct, and an app that gets suggested but never opened will
-     * keep coming back forever.
-     */
     fun dismissSuggestion(packageName: String, duration: DismissDuration) {
         val now = System.currentTimeMillis()
         val expiresAt = when (duration) {
-            // Outlasts the current hour bucket the prediction was drawn from, but not the whole day.
             DismissDuration.CURRENT_HOUR -> startOfNextHour(now)
             DismissDuration.TODAY -> startOfTomorrow(now)
             DismissDuration.ALWAYS -> Long.MAX_VALUE
@@ -1770,7 +1852,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val apps = _apps.value
         if (apps.isEmpty()) return emptyList()
         val excluded = suggestionExcludedPackages.value.toSet()
-        val byPackage = apps.groupBy { it.packageName }
+        val byPackage = apps.filterNot { it.shortcutInfo != null }.groupBy { it.packageName }
         return predictions
             .filterNot { it.packageName in excluded }
             .mapNotNull { prediction ->
@@ -1783,6 +1865,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun launchApp(packageName: String, className: String = "") {
+        pinnedShortcutTarget(packageName)?.let { info ->
+            if (launchShortcut(info)) {
+                recordLaunch(packageName)
+            } else {
+                Toast.makeText(
+                    getApplication(),
+                    getApplication<Application>().getString(R.string.shortcut_unavailable),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            return
+        }
+
         val pm = getApplication<Application>().packageManager
         val finalPkg = if (packageName.contains("/")) packageName.split("/")[0] else packageName
         val finalCls = if (packageName.contains("/")) packageName.split("/")[1] else className
@@ -1803,6 +1898,51 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private fun pinnedShortcutTarget(key: String): ShortcutInfo? {
+        val slash = key.indexOf('/')
+        if (slash <= 0) return null
+        val shortcutPart = key.substring(slash + 1)
+        if (!shortcutPart.startsWith(ShortcutKeys.PREFIX)) return null
+
+        val pkgName = key.substring(0, slash)
+        val id = shortcutPart.removePrefix(ShortcutKeys.PREFIX)
+        if (id.isEmpty()) return null
+
+        return _allApps.value
+            .firstOrNull { it.packageName == pkgName && it.shortcutInfo?.id == id }
+            ?.shortcutInfo
+    }
+
+    private fun launchShortcut(info: ShortcutInfo): Boolean {
+        val context = getApplication<Application>()
+        val apps = runCatching { context.getSystemService(LauncherApps::class.java) }.getOrNull() ?: return false
+
+        return runCatching {
+            val user = info.userHandle ?: Process.myUserHandle()
+            apps.startShortcut(info.getPackage(), info.id, null, null, user)
+            true
+        }.onFailure {
+            Log.w(TAG, "Could not start shortcut ${info.id} of ${info.getPackage()}: ${it.message}")
+        }.getOrDefault(false)
+    }
+
+    fun removeShortcut(app: AppInfo) {
+        val info = app.shortcutInfo ?: return
+        val context = getApplication<Application>()
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val allPinned = PinnedShortcutStore.readPinnedShortcuts(context)
+            val removed = PinnedShortcutStore.unpin(context, info, allPinned)
+            if (!removed) return@launch
+
+            cache.deleteIcon(app.key)
+            withContext(Dispatchers.Main) {
+                publishApps(_allApps.value.filterNot { it.key == app.key })
+                Toast.makeText(context, R.string.shortcut_removed, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     fun launchAppInSplitScreen(packageName: String) {
         val context = getApplication<Application>()
         recordLaunch(packageName)
@@ -1820,11 +1960,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /**
-     * Opens [packageName] in a floating window. Freeform cannot be forced through public APIs, so
-     * this goes through the privileged shell; if that fails the app launches normally rather than
-     * doing nothing.
-     */
     fun launchAppInFreeform(packageName: String, onFallbackToLaunch: () -> Unit = {}) {
         if (packageName.isBlank()) return
         viewModelScope.launch {
@@ -1837,22 +1972,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun pinApp(packageName: String, atIndex: Int = -1) {
-        val app = _apps.value.find {
-            val key = if (it.className.isNotEmpty()) "${it.packageName}/${it.className}" else it.packageName
-            key == packageName
-        } ?: return
+        val app = _apps.value.find { it.key == packageName } ?: return
         val currentPinned = _pinnedApps.value.toMutableList()
 
-        val alreadyPinned = currentPinned.any {
-            val key = if (it.className.isNotEmpty()) "${it.packageName}/${it.className}" else it.packageName
-            key == packageName
-        }
+        val alreadyPinned = currentPinned.any { it.key == packageName }
         if (!alreadyPinned && currentPinned.size >= 6) return
 
-        currentPinned.removeAll {
-            val key = if (it.className.isNotEmpty()) "${it.packageName}/${it.className}" else it.packageName
-            key == packageName
-        }
+        currentPinned.removeAll { it.key == packageName }
 
         if (atIndex == -1 || atIndex >= currentPinned.size) {
             currentPinned.add(app)
@@ -1865,13 +1991,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun unpinApp(packageName: String) {
         val currentList = _pinnedApps.value
-        val index = currentList.indexOfFirst {
-            val key = if (it.className.isNotEmpty()) "${it.packageName}/${it.className}" else it.packageName
-            key == packageName || it.packageName == packageName
-        }
+        val index = currentList.indexOfFirst { it.key == packageName }
         if (index != -1) {
             val app = currentList[index]
-            val key = if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
+            val key = app.key
             _pinnedApps.value = currentList.filterIndexed { i, _ -> i != index }
             savePinnedApps()
             _unpinEvent.tryEmit(UnpinnedAppEvent(key, app.label, index))
@@ -1968,8 +2091,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun addToSearchHistory(result: SearchResult) {
         val entry = when (result) {
             is SearchResult.App -> {
-                val appVal = if (result.appInfo.className.isNotEmpty()) "${result.appInfo.packageName}/${result.appInfo.className}" else result.appInfo.packageName
-                SearchHistoryEntry(SearchHistoryType.APP, appVal, result.appInfo.label, result.appInfo.packageName)
+                SearchHistoryEntry(
+                SearchHistoryType.APP,
+                result.appInfo.key,
+                result.appInfo.label,
+                result.appInfo.packageName,
+            )
             }
             is SearchResult.Contact -> SearchHistoryEntry(SearchHistoryType.CONTACT, result.id, result.name, result.phoneNumber, result.photoUri?.toString())
             is SearchResult.File -> SearchHistoryEntry(SearchHistoryType.FILE, result.uri.toString(), result.name, result.path, result.mimeType)

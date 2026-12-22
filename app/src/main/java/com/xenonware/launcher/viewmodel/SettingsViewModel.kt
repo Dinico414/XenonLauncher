@@ -933,6 +933,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
         pendingShortcut = PendingShortcut.BUBBLE
         requestPrivilegedShell()
+        refreshPrivilegedShell()
     }
 
     fun setFreeformShortcutEnabled(enabled: Boolean) {
@@ -950,7 +951,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         requestPrivilegedShell()
     }
 
-    /** Which shortcut the user was enabling when they were sent off to grant privileged access. */
     private enum class PendingShortcut { NONE, BUBBLE, FREEFORM }
 
     private var pendingShortcut = PendingShortcut.NONE
@@ -963,7 +963,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 val granted = PrivilegedShell.requestAccess()
                 refreshPrivilegedShell()
                 if (granted && _hasPrivilegedShell.value) {
-                    // Enable whichever shortcut the user actually tapped, not just bubbles.
                     when (pendingShortcut) {
                         PendingShortcut.FREEFORM -> {
                             sharedPreferenceManager.freeformShortcutEnabled = true
@@ -988,47 +987,36 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun refreshPrivilegedShell() {
         val usable = PrivilegedShell.isUsable()
         _hasPrivilegedShell.value = usable
+        _bubbleSupported.value = AppBubble.isSurfaceAvailable()
+
         if (!usable) {
-            _bubbleSupported.value = false
+            _hasPrivilegedShell.value = false
+            _bubbleShortcutEnabled.value = false
             return
         }
-        // Access may have just been granted or revoked, so the probe is re-run from scratch.
+        _hasPrivilegedShell.value = true
+        _bubbleShortcutEnabled.value = sharedPreferenceManager.bubbleShortcutEnabled
         AppBubble.invalidate()
         probeBubbleSupport(clearPreferenceWhenMissing = true)
     }
 
-    /**
-     * Asks the device whether the bubbles command exists.
-     *
-     * The answer is device state, not user state: it only changes when privileged access comes or
-     * goes, or when the launcher moves to a different phone. It therefore has to be re-read every
-     * time the screen becomes visible — a one-shot probe at construction left the tile hidden
-     * forever on a device where Shizuku was still starting up, while the launcher itself (which
-     * re-probes on every drawer open) already showed the menu entry.
-     *
-     * [clearPreferenceWhenMissing] is false for the lifecycle refresh: the screen must be able to
-     * correct a stale flag, but it must not silently switch the feature off just because the
-     * device was momentarily unreachable.
-     */
     private fun probeBubbleSupport(clearPreferenceWhenMissing: Boolean) {
         viewModelScope.launch {
             val supported = withContext(Dispatchers.IO) { AppBubble.isSupported() }
-            _bubbleSupported.value = supported
-            // The pref is per-device but survives OS downgrades and restores from another phone,
-            // so clear the bubble shortcut where the command surface genuinely does not exist.
-            // It stays enabled in storage for devices that do support it.
-            if (clearPreferenceWhenMissing && !supported && sharedPreferenceManager.bubbleShortcutEnabled) {
+            if (supported) _bubbleSupported.value = true
+            val surfaceMissing = withContext(Dispatchers.IO) { !AppBubble.isSurfaceAvailable() }
+            if (clearPreferenceWhenMissing && surfaceMissing &&
+                sharedPreferenceManager.bubbleShortcutEnabled
+            ) {
                 sharedPreferenceManager.bubbleShortcutEnabled = false
                 _bubbleShortcutEnabled.value = false
             }
         }
     }
 
-    /**
-     * Re-reads the device capabilities when the screen is shown. Cheap: the probe is cached for
-     * ten minutes, so this is a binder round trip at most, and usually nothing at all.
-     */
     fun refreshDeviceCapabilities() {
+        _bubbleSupported.value = AppBubble.isSurfaceAvailable()
+
         if (PrivilegedShell.isUsable() && _hasPrivilegedShell.value) {
             probeBubbleSupport(clearPreferenceWhenMissing = false)
         } else {

@@ -17,7 +17,14 @@ fun AppInfo.matches(query: String): Boolean {
     // Check app name and custom label
     if (this.name.matchesSearch(query)) return true
     if (this.label.matchesSearch(query)) return true
-    
+
+    val shortcut = shortcutInfo
+    if (shortcut != null) {
+        if (shortcut.id.matchesSearch(query)) return true
+        val data = runCatching { shortcut.intent?.dataString }.getOrNull()
+        if (data != null && data.matchesSearch(query)) return true
+    }
+
     // Check package name parts to support "settings" finding "com.android.settings"
     val packageParts = this.packageName.split('.')
     val ignoredParts = setOf("com", "android", "google", "net", "org", "launcher", "apps")

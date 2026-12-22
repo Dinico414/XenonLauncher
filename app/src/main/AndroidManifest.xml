@@ -56,6 +56,20 @@
         </activity>
 
         <activity
+            android:name=".PinShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Xenon"
+            tools:ignore="AppLinkUrlError">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".PermissionActivity"
             android:exported="true"
             android:theme="@style/Theme.Xenon" />

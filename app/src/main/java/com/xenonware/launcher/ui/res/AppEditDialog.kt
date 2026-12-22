@@ -61,6 +61,7 @@ import com.xenon.mylibrary.values.SmallerSpacer
 import com.xenonware.launcher.R
 import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.model.AppOverride
+import com.xenonware.launcher.model.key
 import com.xenonware.launcher.util.LocalMainFontFamily
 import com.xenonware.launcher.util.LocalSubFontFamily
 import com.xenonware.launcher.util.generateCustomIcon
@@ -74,7 +75,7 @@ fun AppEditDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val appKey = if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
+    val appKey = app.key
     val currentOverride =
         remember(appKey) { viewModel.getAppOverride(appKey) ?: viewModel.getAppOverride(app.packageName) ?: AppOverride() }
     val currentShape by viewModel.drawerIconShape.collectAsState()
@@ -95,10 +96,10 @@ fun AppEditDialog(
     val pm = context.packageManager
     val originalIcon = remember(appKey) {
         try {
-            if (app.className.isNotEmpty()) {
-                pm.getActivityIcon(ComponentName(app.packageName, app.className))
-            } else {
-                pm.getActivityIcon(pm.getLaunchIntentForPackage(app.packageName)!!.component!!)
+            when {
+                app.shortcutInfo != null -> app.icon
+                app.className.isNotEmpty() -> pm.getActivityIcon(ComponentName(app.packageName, app.className))
+                else -> pm.getActivityIcon(pm.getLaunchIntentForPackage(app.packageName)!!.component!!)
             }
         } catch (_: Exception) {
             app.icon

@@ -76,6 +76,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -199,7 +200,10 @@ import com.xenonware.launcher.model.AppMenuItem
 import com.xenonware.launcher.model.SearchHistoryEntry
 import com.xenonware.launcher.model.SearchHistoryType
 import com.xenonware.launcher.model.SearchResult
+import com.xenonware.launcher.model.isPinnedShortcut
+import com.xenonware.launcher.model.key
 import com.xenonware.launcher.ui.res.AllAppsDivider
+import com.xenonware.launcher.ui.res.ShortcutBadge
 import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.res.notification.NotificationBadge
 import com.xenonware.launcher.ui.res.search.SearchHistoryItem
@@ -230,14 +234,6 @@ enum class SearchType {
 
 private val AppListItemFocusRingWidth = 2.dp
 
-/**
- * The app whose long-press menu is open, where the press landed, and where it came from.
- *
- * [isSuggestion] is recorded at the press site rather than recovered later from the press
- * coordinates. The suggestion row sits above the grid in the same scrolling list, so comparing
- * the press point against the row's bounds also matched apps in the grid that happened to be
- * drawn underneath it, and it silently stopped matching whenever the row scrolled.
- */
 private data class AppMenuRequest(
     val app: AppInfo,
     val offset: Offset,
@@ -308,8 +304,7 @@ fun AppDrawer(
 
     val itemFocusRequesters = remember { mutableStateMapOf<String, FocusRequester>() }
 
-    fun appKey(app: AppInfo): String =
-        if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
+    fun appKey(app: AppInfo): String = app.key
 
     fun requesterFor(app: AppInfo): FocusRequester =
         itemFocusRequesters.getOrPut(appKey(app)) { FocusRequester() }
@@ -520,7 +515,7 @@ fun AppDrawer(
         viewModel.addToSearchHistory(result)
         when (result) {
             is SearchResult.App -> {
-                onAppClick(if (result.appInfo.className.isNotEmpty()) "${result.appInfo.packageName}/${result.appInfo.className}" else result.appInfo.packageName)
+                onAppClick(result.appInfo.key)
                 onDismiss()
             }
             is SearchResult.Contact -> {
@@ -788,6 +783,7 @@ fun AppDrawer(
     val editLabel = stringResource(R.string.edit)
     val unhideLabel = stringResource(R.string.unhide)
     val hideLabel = stringResource(R.string.hide)
+    val removeShortcutLabel = stringResource(R.string.remove_shortcut)
     val dismissSuggestionLabel = stringResource(R.string.dismiss_suggestion)
 
     val appMenuOrder by viewModel.appMenuOrder.collectAsState()
@@ -801,11 +797,6 @@ fun AppDrawer(
     ): List<MenuItem> {
         val errorColor = colorScheme.error
         val errorContainerColor = errorColor.copy(alpha = if (isSearch) 0.15f else 0.25f)
-        
-        // The shortcut capabilities and the hidden-app set are read inside this block, so they
-        // must be keys too. Leaving them out froze the menu on the first build: toggling the
-        // freeform shortcut in settings never produced the menu entry, because the cached list
-        // was reused for the same app and `appMenuOrder` had not changed.
         return remember(
             app,
             isSearch,
@@ -841,6 +832,7 @@ fun AppDrawer(
                     }
 
                     AppMenuItem.UNINSTALL -> {
+                        if (app.isPinnedShortcut) return@forEach
                         list.add(
                             MenuItem(
                                 text = uninstallLabel,
@@ -862,6 +854,7 @@ fun AppDrawer(
                     }
 
                     AppMenuItem.APP_INFO -> {
+                        if (app.isPinnedShortcut) return@forEach
                         list.add(
                             MenuItem(
                                 text = appInfoLabel,
@@ -875,13 +868,11 @@ fun AppDrawer(
                     }
 
                     AppMenuItem.EDIT -> {
+                        if (app.isPinnedShortcut) return@forEach
                         list.add(
                             MenuItem(
                                 text = editLabel,
                                 onClick = {
-                                    // Only dismiss the context menu. The drawer stays open behind the
-                                    // dialog so the edit sheet appears over the app grid it belongs
-                                    // to, which is also what keeps the haze backdrop visible.
                                     closeMenu()
                                     onEditApp(app)
                                 },
@@ -891,6 +882,7 @@ fun AppDrawer(
                     }
 
                     AppMenuItem.HIDE -> {
+                        if (app.isPinnedShortcut) return@forEach
                         val isHidden = app.packageName in hiddenApps
                         list.add(
                             MenuItem(
@@ -911,12 +903,13 @@ fun AppDrawer(
                     }
 
                     AppMenuItem.SPLIT_SCREEN -> {
+                        if (app.isPinnedShortcut) return@forEach
                         list.add(
                             MenuItem(
                                 text = splitScreenLabel,
                                 onClick = {
                                     closeMenu()
-                                    viewModel.launchAppInSplitScreen(if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName)
+                                    viewModel.launchAppInSplitScreen(appKey(app))
                                     onDismiss()
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.VerticalSplit, null) }
@@ -925,7 +918,7 @@ fun AppDrawer(
                     }
 
                     AppMenuItem.FREEFORM -> {
-                        if (freeformShortcutEnabled && hasPrivilegedShell) {
+                        if (!app.isPinnedShortcut && freeformShortcutEnabled && hasPrivilegedShell) {
                             list.add(
                                 MenuItem(
                                     text = freeformLabel,
@@ -940,9 +933,7 @@ fun AppDrawer(
                     }
 
                     AppMenuItem.BUBBLE -> {
-                        // Also gated on real device support: the WMShell bubbles command does not
-                        // exist on Android 12, where offering the action would just fail.
-                        if (bubbleShortcutEnabled && hasPrivilegedShell && bubbleSupported) {
+                        if (!app.isPinnedShortcut && bubbleShortcutEnabled && hasPrivilegedShell && bubbleSupported) {
                             list.add(
                                 MenuItem(
                                     text = bubbleLabel,
@@ -951,6 +942,21 @@ fun AppDrawer(
                                         viewModel.launchAppInBubble(app.packageName) { onDismiss() }
                                     },
                                     leadingIcon = { Icon(Icons.Rounded.ChatBubbleOutline, null) }
+                                )
+                            )
+                        }
+                    }
+
+                    AppMenuItem.REMOVE_SHORTCUT -> {
+                        if (app.isPinnedShortcut) {
+                            list.add(
+                                MenuItem(
+                                    text = removeShortcutLabel,
+                                    onClick = {
+                                        viewModel.removeShortcut(app)
+                                        closeMenu()
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.LinkOff, null) }
                                 )
                             )
                         }
@@ -1017,11 +1023,6 @@ fun AppDrawer(
     var offsetY by remember { mutableFloatStateOf(0f) }
     var sheetHeightPx by remember { mutableIntStateOf(0) }
 
-    // A drag dismissal leaves offsetY at the full sheet height. AnimatedVisibility keeps this
-    // content composed for the length of its exit animation, so re-opening the drawer inside
-    // that window reused the dragged-down offset: the scrim and its blur faded back in while
-    // the sheet itself stayed off screen. Reset both on every open so a re-open always starts
-    // from the resting position.
     LaunchedEffect(isVisible) {
         if (isVisible) {
             offsetY = 0f
@@ -1143,10 +1144,6 @@ fun AppDrawer(
                 drawerInWindow = it.positionInWindow()
             }
             .pointerInput(Unit) {
-                // Dismiss only when the tap lands on the scrim *outside* the sheet.
-                // Waiting for UP (not the initial DOWN) means a tap that starts on the
-                // sheet - e.g. the search field - is never stolen from the child that
-                // claims it, so the text field reliably receives focus.
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val up = waitForUpOrCancellation() ?: return@awaitEachGesture
@@ -1310,7 +1307,7 @@ fun AppDrawer(
                                                     )
                                                 ) {
                                                     recentApps.forEach { app ->
-                                                        key("${app.packageName}/${app.className}") {
+                                                        key(appKey(app)) {
                                                             Box(
                                                                 modifier = Modifier.weight(1f),
                                                                 contentAlignment = Alignment.Center
@@ -1365,12 +1362,12 @@ fun AppDrawer(
                                 }
                             }
 
-                            itemsIndexed(filteredApps, key = { _, app -> "${app.packageName}/${app.className}" }) { index, app ->
+                            itemsIndexed(filteredApps, key = { _, app -> app.key }) { index, app ->
                                 AppDrawerGridLayout(
                                     app = app,
                                     notificationCount = groupedNotifications[app.packageName]?.size ?: 0,
                                     badgeType = badgeType,
-                                    onAppClick = { _ -> onAppClick(if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName) },
+                                    onAppClick = { _ -> onAppClick(appKey(app)) },
                                     onDismiss = onDismiss,
                                     onPinApp = onPinApp,
                                     dragDropState = dragDropState,
@@ -1446,7 +1443,7 @@ fun AppDrawer(
                                                         )
                                                     ) {
                                                         recentApps.forEach { app ->
-                                                            key("${app.packageName}/${app.className}") {
+                                                            key(appKey(app)) {
                                                                 Box(
                                                                     modifier = Modifier.weight(1f),
                                                                     contentAlignment = Alignment.Center
@@ -1504,7 +1501,7 @@ fun AppDrawer(
                                     }
                                 }
 
-                                itemsIndexed(filteredApps, key = { _, app -> "${app.packageName}/${app.className}" }) { index, app ->
+                                itemsIndexed(filteredApps, key = { _, app -> app.key }) { index, app ->
                                     val itemPosState = remember { mutableStateOf(Offset.Zero) }
                                     val pressOffsetState = remember { mutableStateOf(Offset.Zero) }
                                     val isActualDragState = remember { mutableStateOf(false) }
@@ -1544,22 +1541,20 @@ fun AppDrawer(
                                                         )
                                                     } else Modifier
                                                 )
-                                                .pointerInput("${app.packageName}/${app.className}") {
+                                                .pointerInput(app.key) {
                                                     detectTapGestures(
                                                         onTap = {
-                                                            onAppClick(if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName)
+                                                            onAppClick(app.key)
                                                             onDismiss()
                                                         })
                                                 }
-                                                .pointerInput("${app.packageName}/${app.className}") {
+                                                .pointerInput(app.key) {
                                                     var totalDragDistance = 0f
                                                     detectDragGesturesAfterLongPress(onDragStart = { offset ->
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         isActualDragState.value = false
                                                         pressOffsetState.value = offset
                                                         totalDragDistance = 0f
-                                                        // Show the menu the instant the long press
-                                                        // fires instead of waiting for the release.
                                                         appMenuInfo = AppMenuRequest(
                                                             app = app,
                                                             offset = itemPosState.value + offset,
@@ -1573,8 +1568,6 @@ fun AppDrawer(
                                                             dragDropState.startDrag(
                                                                 app, itemPosState.value + pressOffsetState.value
                                                             )
-                                                            // It turned into a drag after all, so
-                                                            // drop the menu the long press opened.
                                                             appMenuInfo = null
                                                         }
 
@@ -1641,6 +1634,13 @@ fun AppDrawer(
                                                     badgeType = badgeType,
                                                     appIcon = app.icon,
                                                     modifier = Modifier.offset(x = SmallerSpacing, y = SmallerSpacing * (-1))
+                                                )
+                                                ShortcutBadge(
+                                                    app = app,
+                                                    iconSize = ExtraBiggerSpacing,
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomEnd)
+                                                        .offset(x = SmallerSpacing, y = SmallerSpacing)
                                                 )
                                             }
                                             if (showLabels) {

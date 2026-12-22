@@ -38,6 +38,7 @@ import com.xenon.mylibrary.values.MediumSpacer
 import com.xenon.mylibrary.values.SmallSpacer
 import com.xenonware.launcher.R
 import com.xenonware.launcher.model.AppInfo
+import com.xenonware.launcher.model.key
 import com.xenonware.launcher.util.LocalMainFontFamily
 import com.xenonware.launcher.util.LocalSubFontFamily
 
@@ -94,8 +95,8 @@ fun AppPickerDialog(
                 )
             }
             val filteredApps = apps.filter { it.label.contains(searchQuery, ignoreCase = true) }
-            items(filteredApps, key = { "${it.packageName}/${it.className}" }) { app ->
-                val appKey = if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
+            items(filteredApps, key = { it.key }) { app ->
+                val appKey = app.key
                 val isAppSelected = currentSelection == appKey
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

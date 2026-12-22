@@ -2,58 +2,60 @@ package com.xenonware.launcher.util
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 
-/**
- * Opens apps in WMShell bubbles through the privileged shell.
- *
- * The bubbles command moved between releases, and both paths have to be probed because the older
- * one does not fail loudly where it is missing - it just prints nothing:
- *
- * | Android | `cmd statusbar wmshell-passthrough bubbles` | `wm shell bubbles`          |
- * |---------|--------------------------------------------|-----------------------------|
- * | 12      | absent (`wmshell-passthrough` itself gone)  | `Unknown command: shell`    |
- * | 13-16   | silent empty output                         | stub or invalid, no addBubble |
- * | 17+     | silent empty output                         | `addBubble <packageName>` ✅ |
- *
- * Measured on emulators for API 31/35/36/37. Because the `statusbar` path returns empty output
- * rather than an error on every emulator, probing only that path reports bubbles as unsupported even
- * on Android 17 where they work. Physical Pixels expose the `statusbar` path and do work, so both
- * are tried and whichever answers first is used for the actual command.
- */
 object AppBubble {
 
     private const val CACHE_TTL_MS = 10 * 60 * 1000L
 
-    /** Older path, still what physical Pixels expose. */
     private const val STATUS_BAR_COMMAND = "cmd statusbar wmshell-passthrough bubbles"
 
-    /** Android 17+ path, and the only one the emulators implement. */
     private const val WM_SHELL_COMMAND = "wm shell bubbles"
 
-    /**
-     * Probes for `addBubble` in the output of each path. `grep -q` keeps this to one privileged
-     * process per path.
-     *
-     * The two paths answer differently, which is easy to get wrong: the `statusbar` one prints its
-     * usage (including `addBubble`) when called bare, but `wm shell bubbles` with no sub-command
-     * prints **nothing at all** on Android 17 - a silent success - so the `wm shell` path has to be
-     * probed through `wm shell help` instead. Measured output sizes with no sub-command:
-     * API 35 -> 128 bytes of usage, API 36 -> 36 bytes of error, API 37 -> 0 bytes.
-     */
     private val PROBES = listOf(
         STATUS_BAR_COMMAND to "$STATUS_BAR_COMMAND 2>&1 | grep -q addBubble",
         WM_SHELL_COMMAND to "wm shell help 2>&1 | grep -q addBubble",
     )
 
-    /** The command prefix that answered the probe, or null when bubbles are unavailable. */
     @Volatile private var commandPrefix: String? = null
     @Volatile private var probedAt: Long = 0L
 
-    /**
-     * Whether this device can create bubbles at all. Requires privileged shell access, so this
-     * must not be called on the main thread; the view models call it from IO.
-     */
+    @Volatile private var surfaceExists: Boolean? = null
+    @Volatile private var surfaceProbedAt: Long = 0L
+
     fun isSupported(): Boolean = resolveCommand() != null
+
+    fun isSurfaceAvailable(): Boolean = localCommandExists() ?: true
+
+    private fun localCommandExists(): Boolean? {
+        if (surfaceProbedAt > 0L && System.currentTimeMillis() - surfaceProbedAt < CACHE_TTL_MS) {
+            return surfaceExists
+        }
+
+        val result = runCatching {
+            val script = $$"out=$($$STATUS_BAR_COMMAND 2>&1); rc=$?; echo \"rc=$rc\"; echo \"$out\""
+            val process = Runtime.getRuntime().exec(arrayOf("sh", "-c", script))
+            val finished = process.waitFor(5, TimeUnit.SECONDS)
+            val output = if (finished) {
+                process.inputStream.bufferedReader().readText()
+            } else {
+                ""
+            }
+            process.destroy()
+            if (!finished) return@runCatching null
+
+            val rc = Regex("rc=(\\d+)").find(output)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            when (rc) {
+                0 if output.contains("addBubble") -> true
+                0 -> false
+                else -> null
+            }
+        }.getOrNull()
+
+        surfaceExists = result
+        surfaceProbedAt = System.currentTimeMillis()
+        return result
+    }
 
     private fun resolveCommand(): String? {
         if (!PrivilegedShell.isUsable()) return null
@@ -68,10 +70,11 @@ object AppBubble {
         return found
     }
 
-    /** Drops the cached probe, for when privileged access is granted or revoked. */
     fun invalidate() {
         commandPrefix = null
         probedAt = 0L
+        surfaceExists = null
+        surfaceProbedAt = 0L
     }
 
     fun open(packageName: String): Boolean {

@@ -432,4 +432,10 @@
     <string name="home_pages_subtitle">Reorder home pages and pick the landing page</string>
     <string name="landing_page">Landing page</string>
     <string name="widget_settings">Widget settings</string>
+
+    <!-- Pinned shortcuts -->
+    <string name="shortcut_added_to_app_list">Shortcut added to the app drawer</string>
+    <string name="shortcut_unavailable">This shortcut is no longer available.</string>
+    <string name="remove_shortcut">Remove from app list</string>
+    <string name="shortcut_removed">Shortcut removed.</string>
 </resources>

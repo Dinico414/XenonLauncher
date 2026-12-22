@@ -104,6 +104,7 @@ import com.xenonware.launcher.R
 import com.xenonware.launcher.media.MediaState
 import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.model.FabAction
+import com.xenonware.launcher.model.key
 import com.xenonware.launcher.notification.LauncherNotification
 import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
@@ -664,5 +665,4 @@ private fun numberToAppIndex(key: Key): Int? = when (key) {
     else -> null
 }
 
-private fun appKeyOf(app: AppInfo): String =
-    if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
+private fun appKeyOf(app: AppInfo): String = app.key

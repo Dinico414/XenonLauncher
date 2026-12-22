@@ -61,7 +61,9 @@ import com.xenon.mylibrary.values.SmallSpacer
 import com.xenon.mylibrary.values.SmallerSpacing
 import com.xenonware.launcher.R
 import com.xenonware.launcher.model.AppInfo
+import com.xenonware.launcher.model.key
 import com.xenonware.launcher.ui.res.IconShape
+import com.xenonware.launcher.ui.res.ShortcutBadge
 import com.xenonware.launcher.ui.res.notification.NotificationBadge
 import com.xenonware.launcher.util.DragDropState
 import com.xenonware.launcher.util.scaledByAppIcon
@@ -100,9 +102,7 @@ fun AppDrawerGridLayout(
     val haptic = LocalHapticFeedback.current
 
     val launch: () -> Unit = {
-        onAppClick(
-            if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
-        )
+        onAppClick(app.key)
         onDismiss()
     }
 
@@ -201,7 +201,7 @@ fun AppDrawerGridLayout(
                                 val hitThreshold = with(density) { HugestSpacing.toPx() }
 
                                 if (dragDropState.dockBounds.contains(finalPos) || verticalDist < hitThreshold) {
-                                    onPinApp(if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName, dragDropState.targetIndex)
+                                    onPinApp(app.key, dragDropState.targetIndex)
                                 }
                             }
                             dragDropState.stopDrag()
@@ -240,6 +240,13 @@ fun AppDrawerGridLayout(
                         badgeType = badgeType,
                         appIcon = app.icon,
                         modifier = Modifier.offset(x = SmallerSpacing, y = SmallerSpacing * (-1))
+                    )
+                    ShortcutBadge(
+                        app = app,
+                        iconSize = HugeSpacing.scaledByAppIcon(effectiveScale),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = SmallerSpacing, y = SmallerSpacing)
                     )
                 }
                 if (showLabels) {

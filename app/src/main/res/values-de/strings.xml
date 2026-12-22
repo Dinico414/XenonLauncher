@@ -425,4 +425,10 @@
     <string name="app_menu_order">Reihenfolge des App-Menüs</string>
     <string name="app_menu_order_description">Ordne die Einträge im App-Kontextmenü (langes Drücken) neu an.</string>
     <string name="widget_settings">Widget-Einstellungen</string>
+
+    <!-- Pinned shortcuts -->
+    <string name="shortcut_added_to_app_list">Verknüpfung zur App-Liste hinzugefügt</string>
+    <string name="shortcut_unavailable">Diese Verknüpfung ist nicht mehr verfügbar.</string>
+    <string name="remove_shortcut">Aus App-Liste entfernen</string>
+    <string name="shortcut_removed">Verknüpfung entfernt.</string>
 </resources>

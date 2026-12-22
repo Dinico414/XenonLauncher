@@ -84,11 +84,9 @@ fun NotificationManagerDialog(
     val subFont = LocalSubFontFamily.current
 
     val filteredApps = remember(searchQuery, allApps) {
-        if (searchQuery.isBlank()) {
-            allApps
-        } else {
-            allApps.filter { it.label.contains(searchQuery, ignoreCase = true) }
-        }
+        val apps = if (searchQuery.isBlank()) allApps
+        else allApps.filter { it.label.contains(searchQuery, ignoreCase = true) }
+        apps.filterNot { it.shortcutInfo != null }
     }
 
     LaunchedEffect(searchQuery) {

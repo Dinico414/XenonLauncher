@@ -63,6 +63,7 @@ import com.xenon.mylibrary.res.TopContentBar
 import com.xenon.mylibrary.values.BiggerCornerRadius
 import com.xenonware.launcher.data.SharedPreferenceManager
 import com.xenonware.launcher.model.AppInfo
+import com.xenonware.launcher.model.key
 import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.theme.XenonTheme
@@ -205,7 +206,8 @@ private fun SplitScreenPicker(
     var isSearchFocused by remember { mutableStateOf(false) }
 
     val shown = remember(apps, query) {
-        if (query.isBlank()) apps else apps.filter { it.matches(query) }
+        if (query.isBlank()) apps.filterNot { it.shortcutInfo != null }
+        else apps.filter { it.shortcutInfo == null && it.matches(query) }
     }
 
     val hazeState = remember { HazeState() }
@@ -247,8 +249,8 @@ private fun SplitScreenPicker(
                 .then(if (blurEnabled) Modifier.hazeSource(hazeState) else Modifier)
                 .navigationBarsPadding()
         ) {
-            items(items = shown, key = { app: AppInfo -> "${app.packageName}/${app.className}" }) { app: AppInfo ->
-                val appKey = if (app.className.isNotEmpty()) "${app.packageName}/${app.className}" else app.packageName
+            items(items = shown, key = { app: AppInfo -> app.key }) { app: AppInfo ->
+                val appKey = app.key
                 val isEnabled = firstPackage != appKey && firstPackage != app.packageName
 
                 PickerAppItem(

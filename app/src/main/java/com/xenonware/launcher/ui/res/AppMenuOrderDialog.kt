@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -117,6 +118,7 @@ fun AppMenuOrderDialog(
                         AppMenuItem.FREEFORM -> stringResource(R.string.freeform)
                         AppMenuItem.BUBBLE -> stringResource(R.string.bubble)
                         AppMenuItem.DISMISS_SUGGESTION -> stringResource(R.string.dismiss_suggestion)
+                        AppMenuItem.REMOVE_SHORTCUT -> stringResource(R.string.remove_shortcut)
                     }
                     val icon = when (menuItem) {
                         AppMenuItem.UNINSTALL -> Icons.Rounded.Delete
@@ -127,6 +129,7 @@ fun AppMenuOrderDialog(
                         AppMenuItem.FREEFORM -> Icons.Rounded.OpenInFull
                         AppMenuItem.BUBBLE -> Icons.Rounded.ChatBubbleOutline
                         AppMenuItem.DISMISS_SUGGESTION -> Icons.Rounded.VisibilityOff
+                        AppMenuItem.REMOVE_SHORTCUT -> Icons.Rounded.LinkOff
                     }
 
                     OrderItem(
