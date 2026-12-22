@@ -18,3 +18,4 @@ local.properties
 /app/src/main/java/com/xenonware/launcher/.artifacts
 app/google-services.json
 /.idea
+/app/src/test

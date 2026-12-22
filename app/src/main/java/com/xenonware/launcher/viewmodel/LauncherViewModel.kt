@@ -87,6 +87,7 @@ import com.xenonware.launcher.util.AudioSpectrumAnalyzer
 import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.ColorUtils
 import com.xenonware.launcher.util.PrivilegedShell
+import com.xenonware.launcher.util.compactWidgetPages
 import com.xenonware.launcher.util.generateCustomIcon
 import com.xenonware.launcher.util.getIconPackMap
 import com.xenonware.launcher.util.loadIconFromPack
@@ -94,6 +95,7 @@ import com.xenonware.launcher.util.matches
 import com.xenonware.launcher.util.matchesSearch
 import com.xenonware.launcher.util.normalizeIcon
 import com.xenonware.launcher.util.orderedDefaultDockPackages
+import com.xenonware.launcher.util.widgetPageCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -2295,7 +2297,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun loadWidgets() {
         val layout = if (_isLandscape.value) prefManager.widgetLayoutLandscape else prefManager.widgetLayoutPortrait
         if (layout.isEmpty()) {
-            _widgets.value = emptyList()
+            publishWidgets(emptyList())
             return
         }
         var nextShortcutId = -100
@@ -2337,9 +2339,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
             } else null
         }.filter { it.id != -1 || it.type == "shortcut" }
-        _widgets.value = items
 
-        if (layout.contains("|-1|shortcut") || layout.contains("|-2|shortcut")) {
+        // Layouts saved by older versions may still contain pages whose widgets are all gone.
+        val compacted = publishWidgets(items)
+        if (compacted || layout.contains("|-1|shortcut") || layout.contains("|-2|shortcut")) {
             saveWidgets()
         }
     }
@@ -2347,8 +2350,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun addWidget(id: Int, page: Int, x: Int, y: Int, w: Int, h: Int) {
         val current = _widgets.value.toMutableList()
         current.add(WidgetItem(id, page, x, y, w, h))
-        _widgets.value = current
-        saveWidgets()
+        commitWidgets(current)
     }
 
     fun addShortcut(page: Int, x: Int, y: Int, w: Int, h: Int, label: String, intent: String, iconRes: String?, iconBitmap: Bitmap? = null) {
@@ -2382,14 +2384,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 shortcutIconRes = finalIconRes
             )
         )
-        _widgets.value = current
-        saveWidgets()
+        commitWidgets(current)
     }
 
     fun removeWidget(id: Int) {
-        val current = _widgets.value.filter { it.id != id }
-        _widgets.value = current
-        saveWidgets()
+        commitWidgets(_widgets.value.filter { it.id != id })
     }
 
     fun updateWidget(id: Int, page: Int, x: Int, y: Int, w: Int, h: Int) {
@@ -2398,9 +2397,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (index != -1) {
             val old = current[index]
             current[index] = old.copy(page = page, x = x, y = y, width = w, height = h)
-            _widgets.value = current
-            saveWidgets()
+            commitWidgets(current)
         }
+    }
+
+    private fun commitWidgets(items: List<WidgetItem>) {
+        publishWidgets(items)
+        saveWidgets()
+    }
+
+    private fun publishWidgets(items: List<WidgetItem>): Boolean {
+        val compacted = items.compactWidgetPages()
+        _widgets.value = compacted
+        clampWidgetPage(compacted)
+        return compacted != items
+    }
+
+    private fun clampWidgetPage(items: List<WidgetItem>) {
+        val lastPage = (items.widgetPageCount() - 1).coerceAtLeast(0)
+        if (_widgetPage.value <= lastPage) return
+        _widgetPage.value = lastPage
+        prefManager.widgetPage = lastPage
     }
 
     // ---------------------------------------------------------------------------------

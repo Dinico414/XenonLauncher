@@ -150,6 +150,7 @@ import com.xenonware.launcher.ui.res.WidgetEditBorder
 import com.xenonware.launcher.ui.res.WidgetSelectorDialog
 import com.xenonware.launcher.ui.res.dock.DockHeight
 import com.xenonware.launcher.util.InteractiveAppWidgetHostView
+import com.xenonware.launcher.util.MAX_WIDGET_PAGE_COUNT
 import com.xenonware.launcher.util.WidgetConfig
 import com.xenonware.launcher.util.WidgetHostHolder
 import com.xenonware.launcher.util.findActivity
@@ -319,7 +320,6 @@ fun WidgetPage(
             } else {
                 val w = ceil(info.minWidth.pxToDp(density) / cellWidthDp.value).toInt()
                 val h = ceil(info.minHeight.pxToDp(density) / cellHeightDp.value).toInt()
-                // Only the width minimum depends on the experimental toggle.
                 val minSpanW = if (experimentalWidgetAdjustments) 1 else 2
                 val minSpanH = 2
                 Pair(
@@ -346,7 +346,7 @@ fun WidgetPage(
     val findFirstAvailableSpace = remember(widgets, widgetColumns, rowCount, isAreaVacant) {
         { width: Int, height: Int, startPage: Int ->
             var found: Triple<Int, Int, Int>? = null
-            for (p in startPage until 5) {
+            for (p in startPage until MAX_WIDGET_PAGE_COUNT) {
                 for (y in 0..rowCount - height) {
                     for (x in 0..widgetColumns - width) {
                         if (isAreaVacant(-1, p, x, y, width, height)) {
@@ -390,11 +390,16 @@ fun WidgetPage(
 
     val pageCount = remember(widgets, isEditing) {
         val maxWidgetPage = widgets.maxOfOrNull { it.page } ?: 0
-        if (isEditing) (maxWidgetPage + 2).coerceAtMost(5)
-        else (maxWidgetPage + 1).coerceAtMost(5)
+        if (isEditing) (maxWidgetPage + 2).coerceAtMost(MAX_WIDGET_PAGE_COUNT)
+        else (maxWidgetPage + 1).coerceAtMost(MAX_WIDGET_PAGE_COUNT)
     }
 
     val pagerState = rememberPagerState(initialPage = 0) { pageCount }
+
+    LaunchedEffect(pageCount) {
+        val lastPage = (pageCount - 1).coerceAtLeast(0)
+        if (pagerState.currentPage > lastPage) pagerState.scrollToPage(lastPage)
+    }
 
     val storedWidgetPage = remember { viewModel.widgetPage.value }
     var restoredWidgetPage by remember { mutableStateOf(false) }
@@ -426,7 +431,6 @@ fun WidgetPage(
         keepAllPages = true
     }
 
-    // Free the cached views of widgets that are no longer in the layout.
     LaunchedEffect(widgets) {
         if (widgets.isNotEmpty()) {
             widgetHost.retainOnly(
@@ -459,15 +463,13 @@ fun WidgetPage(
         scope.launch { pagerState.animateScrollToPage(page) }
     }
 
-    /** Called once the id is bound: runs the provider's setup screen first if it needs one. */
     fun onWidgetBound(appWidgetId: Int, info: AppWidgetProviderInfo?) {
         if (info != null && info.needsConfigOnAdd() && activity != null) {
             pendingConfigId = appWidgetId
             if (widgetHost.startConfigureActivity(activity, appWidgetId, WidgetConfig.REQUEST_CONFIGURE)) {
-                return // placed (or deleted) when the result comes back
+                return
             }
             pendingConfigId = -1
-            // Couldn't open it: place it anyway, most widgets fall back to defaults.
         }
         placeWidget(appWidgetId, info)
     }
@@ -477,8 +479,6 @@ fun WidgetPage(
         val result = configResult ?: return@LaunchedEffect
         WidgetConfig.consume()
 
-        // Reconfigure: nothing to do, the provider pushes new RemoteViews itself
-        // (the host picks up pending updates on startListening when we come back).
         if (result.requestCode != WidgetConfig.REQUEST_CONFIGURE) return@LaunchedEffect
 
         val id = pendingConfigId
@@ -488,7 +488,7 @@ fun WidgetPage(
         if (result.resultCode == Activity.RESULT_OK) {
             placeWidget(id, runCatching { appWidgetManager.getAppWidgetInfo(id) }.getOrNull())
         } else {
-            widgetHost.deleteWidget(id) // setup canceled: free the id, don't place it
+            widgetHost.deleteWidget(id)
         }
     }
 
@@ -1109,12 +1109,14 @@ fun WidgetPage(
                                                 active.dropX, active.dropY,
                                                 sel.width, sel.height
                                             )
+                                            var dropped = false
                                             if (fitsHere) {
                                                 viewModel.updateWidget(
                                                     sel.id, page,
                                                     active.dropX, active.dropY,
                                                     sel.width, sel.height
                                                 )
+                                                dropped = true
                                             } else if (page != sel.page) {
                                                 val space = findFirstAvailableSpace(
                                                     sel.width, sel.height, page
@@ -1125,6 +1127,19 @@ fun WidgetPage(
                                                         space.second, space.third,
                                                         sel.width, sel.height
                                                     )
+                                                    dropped = true
+                                                }
+                                            }
+
+                                            if (dropped) {
+                                                val landedPage = viewModel.widgets.value
+                                                    .firstOrNull { it.id == sel.id }?.page
+                                                if (landedPage != null &&
+                                                    landedPage != pagerState.currentPage
+                                                ) {
+                                                    scope.launch {
+                                                        pagerState.animateScrollToPage(landedPage)
+                                                    }
                                                 }
                                             }
                                         }
