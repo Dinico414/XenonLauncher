@@ -72,7 +72,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -137,8 +136,6 @@ import com.xenonware.launcher.util.subFontFamily
 import com.xenonware.launcher.viewmodel.CalendarEvent
 import com.xenonware.launcher.viewmodel.CalendarInfo
 import com.xenonware.launcher.viewmodel.LauncherViewModel
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
@@ -841,11 +838,12 @@ fun LauncherScreen(
         endless = infiniteScroll,
     )
     val hazeState = rememberHazeState()
-    val screenHazeState = rememberHazeState()
     var showGridSizeDialog by remember { mutableStateOf(false) }
     val appDrawerIsWideScreen = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.width.toDp() >= 640.dp
     }
+    // MainActivity now declares configChanges in the manifest, so rotation / PiP no longer recreate
+    // the activity and this state survives a configuration change on its own.
     var appToEdit by remember { mutableStateOf<AppInfo?>(null) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -931,11 +929,19 @@ fun LauncherScreen(
         }
     }
 
+    // An open dialog hazes the screen underneath instead of hiding it: the drawer has to stay
+    // recognizable behind the sheet, the way it did before the haze backdrop existed.
+    //
+    // The content is blurred in place, not overlaid with a blurred copy. A haze effect draws a
+    // translucent blurred image *on top of* the still-sharp original, so the sharp edges bleed
+    // through and it reads as a smear; hiding the original was the only way to fix that, and
+    // that is what made the drawer disappear. Modifier.blur blurs what is actually on screen,
+    // so the drawer stays visible and genuinely hazed.
     val isAnyHazeDialogOpen = appToEdit != null || showGridSizeDialog
-    val liveContentAlpha by animateFloatAsState(
-        targetValue = if (isAnyHazeDialogOpen && blurAvailable) 0f else 1f,
-        animationSpec = if (isAnyHazeDialogOpen) tween(durationMillis = 250) else snap(),
-        label = "liveContentAlpha"
+    val dialogBlurProgress by animateFloatAsState(
+        targetValue = if (isAnyHazeDialogOpen) 1f else 0f,
+        animationSpec = tween(durationMillis = 250),
+        label = "dialogBlur"
     )
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -957,7 +963,9 @@ fun LauncherScreen(
             isSearchActiveInDrawer = false
             onSearchActiveChange(false)
             closeSearchTrigger = 0
-            appToEdit = null
+            // Do NOT clear appToEdit here. This effect runs when the drawer closes, and the app
+            // menu closes the drawer before opening the edit dialog, so clearing it here wiped the
+            // dialog the user had just asked for. A dialog is dismissed by its own onDismiss.
         }
     }
 
@@ -968,8 +976,16 @@ fun LauncherScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = liveContentAlpha }
-                    .hazeSource(screenHazeState)
+                    // The dialogs are hosted outside this layer, so this is what hazes the
+                    // drawer behind them. The pager pages already blur themselves through
+                    // appDrawerBlurProgress; this adds the dialog's own step on top of it.
+                    .then(
+                        if (blurAvailable && dialogBlurProgress > 0f) {
+                            Modifier.blur(radius = (20 * dialogBlurProgress).dp)
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 Box(
                     modifier = Modifier
@@ -1223,11 +1239,14 @@ fun LauncherScreen(
                 )
             }
 
+            // The backdrop is just a dim scrim now: the haze itself is the in-place blur of the
+            // content layer above, which leaves the drawer visible behind the sheet. A hazeBlur
+            // here would blur that already-blurred capture a second time and draw it back on
+            // top of itself, which is what swallowed the drawer.
             appToEdit?.let { app ->
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .hazeBlur(input = HazeInput.Sources(screenHazeState))
                         .background(Color.Black.copy(alpha = 0.32f))
                 ) {
                     AppEditDialog(
@@ -1242,7 +1261,6 @@ fun LauncherScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .hazeBlur(input = HazeInput.Sources(screenHazeState))
                         .background(Color.Black.copy(alpha = 0.32f))
                 ) {
                     AppDrawerGridSizeDialog(

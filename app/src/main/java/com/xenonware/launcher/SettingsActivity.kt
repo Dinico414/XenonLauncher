@@ -221,6 +221,8 @@ class SettingsActivity : ComponentActivity() {
         settingsViewModel.updateCurrentLanguage()
         settingsViewModel.refreshDeveloperModeState()
         settingsViewModel.refreshPermissions()
+        // Privileged access and the bubbles command can change while this screen is not shown.
+        settingsViewModel.refreshDeviceCapabilities()
         lifecycleScope.launch {
             val user = googleAuthUiClient.getSignedInUser()
             sharedPreferenceManager.isUserLoggedIn = user != null

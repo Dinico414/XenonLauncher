@@ -4,12 +4,28 @@
   <component name="GradleSettings">
     <option name="linkedExternalProjectsSettings">
       <GradleProjectSettings>
+        <compositeConfiguration>
+          <compositeBuild compositeDefinitionSource="SCRIPT">
+            <builds>
+              <build path="D:/Dokumente/GitHub/Xenon-Commons" name="Xenon-Commons">
+                <projects>
+                  <project path="D:/Dokumente/GitHub/Xenon-Commons" />
+                  <project path="D:/Dokumente/GitHub/Xenon-Commons/app" />
+                  <project path="D:/Dokumente/GitHub/Xenon-Commons/app/mylibrary" />
+                </projects>
+              </build>
+            </builds>
+          </compositeBuild>
+        </compositeConfiguration>
         <option name="testRunner" value="CHOOSE_PER_TEST" />
         <option name="externalProjectPath" value="$PROJECT_DIR$" />
         <option name="modules">
           <set>
             <option value="$PROJECT_DIR$" />
             <option value="$PROJECT_DIR$/app" />
+            <option value="D:/Dokumente/GitHub/Xenon-Commons" />
+            <option value="D:/Dokumente/GitHub/Xenon-Commons/app" />
+            <option value="D:/Dokumente/GitHub/Xenon-Commons/app/mylibrary" />
           </set>
         </option>
       </GradleProjectSettings>

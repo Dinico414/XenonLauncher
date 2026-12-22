@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Numbers
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -164,6 +165,8 @@ fun CustomizationItems(
     val disableGrouping by viewModel.disableGrouping.collectAsState()
     val notificationDeleteSinglePress by viewModel.notificationDeleteSinglePress.collectAsState()
     val bubbleShortcutEnabled by viewModel.bubbleShortcutEnabled.collectAsState()
+    val freeformShortcutEnabled by viewModel.freeformShortcutEnabled.collectAsState()
+    val bubbleSupported by viewModel.bubbleSupported.collectAsState()
     val hasPrivilegedShell by viewModel.hasPrivilegedShell.collectAsState()
     val isRequestingPrivilegedShell by viewModel.isRequestingPrivilegedShell.collectAsState()
 
@@ -1361,35 +1364,65 @@ fun CustomizationItems(
             }
 
             item {
-                val bubbleReady = hasPrivilegedShell
+                val freeformReady = hasPrivilegedShell
                 SettingsSwitchTile(
-                    title = stringResource(string.bubble_shortcut),
+                    title = stringResource(string.freeform_shortcut),
                     subtitle = when {
-                        bubbleReady && bubbleShortcutEnabled ->
-                            stringResource(string.bubble_shortcut_granted)
-
-                        bubbleReady -> stringResource(string.bubble_shortcut_description)
                         isRequestingPrivilegedShell ->
-                            stringResource(string.bubble_shortcut_needs_privilege)
+                            stringResource(string.freeform_shortcut_needs_privilege)
 
-                        else -> stringResource(string.bubble_shortcut_needs_privilege)
+                        !freeformReady -> stringResource(string.freeform_shortcut_needs_privilege)
+                        else -> stringResource(string.freeform_shortcut_description)
                     },
-                    checked = bubbleShortcutEnabled && bubbleReady,
-                    onCheckedChange = { viewModel.setBubbleShortcutEnabled(it) },
-                    onClick = { viewModel.setBubbleShortcutEnabled(!bubbleShortcutEnabled) },
+                    checked = freeformShortcutEnabled && freeformReady,
+                    onCheckedChange = { viewModel.setFreeformShortcutEnabled(it) },
+                    onClick = { viewModel.setFreeformShortcutEnabled(!freeformShortcutEnabled) },
                     icon = {
                         Icon(
-                            Icons.Rounded.ChatBubbleOutline,
+                            Icons.Rounded.OpenInFull,
                             null,
-                            tint = if (bubbleReady) tileSubtitleColor
+                            tint = if (freeformReady) tileSubtitleColor
                             else tileSubtitleColor.copy(alpha = 0.38f)
                         )
                     },
-                    contentColor = if (bubbleReady) Color.Unspecified
+                    contentColor = if (freeformReady) Color.Unspecified
                     else tileSubtitleColor.copy(alpha = 0.38f),
                     mainContextFont = mainContextFont,
                     subContextFont = subContextFont
                 )
+            }
+
+            // Bubbles only exist from Android 13 on, so the tile is hidden entirely where the
+            // WMShell bubbles command is missing rather than offering a toggle that cannot work.
+            if (bubbleSupported) {
+                item {
+                    val bubbleReady = hasPrivilegedShell
+                    SettingsSwitchTile(
+                        title = stringResource(string.bubble_shortcut),
+                        subtitle = when {
+                            bubbleReady && bubbleShortcutEnabled ->
+                                stringResource(string.bubble_shortcut_granted)
+
+                            bubbleReady -> stringResource(string.bubble_shortcut_description)
+                            else -> stringResource(string.bubble_shortcut_needs_privilege)
+                        },
+                        checked = bubbleShortcutEnabled && bubbleReady,
+                        onCheckedChange = { viewModel.setBubbleShortcutEnabled(it) },
+                        onClick = { viewModel.setBubbleShortcutEnabled(!bubbleShortcutEnabled) },
+                        icon = {
+                            Icon(
+                                Icons.Rounded.ChatBubbleOutline,
+                                null,
+                                tint = if (bubbleReady) tileSubtitleColor
+                                else tileSubtitleColor.copy(alpha = 0.38f)
+                            )
+                        },
+                        contentColor = if (bubbleReady) Color.Unspecified
+                        else tileSubtitleColor.copy(alpha = 0.38f),
+                        mainContextFont = mainContextFont,
+                        subContextFont = subContextFont
+                    )
+                }
             }
         }
 

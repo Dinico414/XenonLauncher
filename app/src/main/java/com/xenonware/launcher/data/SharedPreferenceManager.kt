@@ -330,6 +330,10 @@ class SharedPreferenceManager(context: Context) : PagePreferences {
         get() = prefs.getBoolean("bubble_shortcut_enabled", false)
         set(value) = prefs.edit { putBoolean("bubble_shortcut_enabled", value) }
 
+    var freeformShortcutEnabled: Boolean
+        get() = prefs.getBoolean("freeform_shortcut_enabled", false)
+        set(value) = prefs.edit { putBoolean("freeform_shortcut_enabled", value) }
+
     var notificationImageSizeFactor: Float
         get() {
             val value = prefs.all["notification_image_size_factor"]

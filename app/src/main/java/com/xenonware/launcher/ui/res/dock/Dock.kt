@@ -1,4 +1,4 @@
-﻿package com.xenonware.launcher.ui.res.dock
+package com.xenonware.launcher.ui.res.dock
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xenon.mylibrary.res.xenonBorder
 import com.xenon.mylibrary.values.BiggestSpacing
 import com.xenon.mylibrary.values.HugeBiggerSpacing
 import com.xenon.mylibrary.values.HugerSpacing
@@ -104,6 +105,7 @@ import com.xenonware.launcher.media.MediaState
 import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.model.FabAction
 import com.xenonware.launcher.notification.LauncherNotification
+import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.dockWidthCapDp
@@ -397,6 +399,8 @@ fun DockPill(
                         } else Modifier
                     )
                     .background(baseDockColor.copy(alpha = dockAlpha))
+                    // Uses the shared hairline so the dock outline always matches the search bar and dialog edges.
+                    .xenonBorder(SurfaceBorderHairline, CircleShape)
             ) {
                 Row(
                     modifier = Modifier

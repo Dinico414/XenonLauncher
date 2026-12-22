@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VerticalSplit
@@ -113,6 +114,7 @@ fun AppMenuOrderDialog(
                         AppMenuItem.EDIT -> stringResource(R.string.edit)
                         AppMenuItem.HIDE -> stringResource(R.string.hide)
                         AppMenuItem.SPLIT_SCREEN -> stringResource(R.string.split_screen)
+                        AppMenuItem.FREEFORM -> stringResource(R.string.freeform)
                         AppMenuItem.BUBBLE -> stringResource(R.string.bubble)
                         AppMenuItem.DISMISS_SUGGESTION -> stringResource(R.string.dismiss_suggestion)
                     }
@@ -122,6 +124,7 @@ fun AppMenuOrderDialog(
                         AppMenuItem.EDIT -> Icons.Rounded.Edit
                         AppMenuItem.HIDE -> Icons.Rounded.Visibility
                         AppMenuItem.SPLIT_SCREEN -> Icons.Rounded.VerticalSplit
+                        AppMenuItem.FREEFORM -> Icons.Rounded.OpenInFull
                         AppMenuItem.BUBBLE -> Icons.Rounded.ChatBubbleOutline
                         AppMenuItem.DISMISS_SUGGESTION -> Icons.Rounded.VisibilityOff
                     }

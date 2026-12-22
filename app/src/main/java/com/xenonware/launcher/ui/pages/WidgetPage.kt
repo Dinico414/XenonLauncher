@@ -145,6 +145,7 @@ import com.xenon.mylibrary.values.SmallerPadding
 import com.xenon.mylibrary.values.SmallerStroke
 import com.xenonware.launcher.R
 import com.xenonware.launcher.model.WidgetItem
+import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.res.WidgetEditBorder
 import com.xenonware.launcher.ui.res.WidgetSelectorDialog
 import com.xenonware.launcher.ui.res.dock.DockHeight
@@ -990,6 +991,7 @@ fun WidgetPage(
                         onDismissRequest = { showDropDown = false },
                         items = menuItems,
                         hazeState = if (blurSetting) hazeState else null,
+                        border = SurfaceBorderHairline,
                         offsetX = with(density) { dropDownOffset.x.toDp() },
                         offsetY = with(density) { dropDownOffset.y.toDp() },
                         anchorPos = Offset.Zero,

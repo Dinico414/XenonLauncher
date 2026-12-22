@@ -43,6 +43,8 @@
             android:stateNotNeeded="false"
             android:excludeFromRecents="true"
             android:windowSoftInputMode="adjustNothing"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|keyboard|uiMode|density|navigation|touchscreen|layoutDirection|colorMode|fontScale|fontWeightAdjustment"
             android:theme="@style/Theme.Xenon.Launcher">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

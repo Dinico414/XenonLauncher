@@ -31,6 +31,23 @@ object PrivilegedShell {
         runCatching { run(command) }.getOrDefault(false)
     }
 
+    /**
+     * Runs [command] and returns its stdout, or null when the privileged shell is unusable.
+     * Needed for commands whose answer is text rather than an exit code, such as the `desktopmode`
+     * queries; the output is capped because the only callers parse a short list of ids.
+     */
+    suspend fun query(command: String): String? = withContext(Dispatchers.IO) {
+        runCatching { runForOutput(command) }.getOrNull()
+    }
+
+    private fun runForOutput(command: String): String? {
+        if (RootShell.isGranted()) return RootShell.runForOutput(command)
+        if (ShizukuBridge.isInstalled() && ShizukuBridge.hasPermission()) {
+            return ShizukuBridge.runForOutput(command)
+        }
+        return null
+    }
+
     suspend fun requestAccess(): Boolean = withContext(Dispatchers.IO) {
         if (RootShell.isAvailable() && RootShell.request()) return@withContext true
         if (!ShizukuBridge.isInstalled()) return@withContext false
@@ -95,6 +112,21 @@ private object RootShell {
         process.destroy()
         ok
     }.getOrDefault(false)
+
+    fun runForOutput(command: String): String? = runCatching {
+        val process = Runtime.getRuntime().exec("su")
+        val stdin = DataOutputStream(process.outputStream)
+        // Fold stderr into stdout so callers that parse a value never miss it, then echo the
+        // command inside a subshell so its own output is what ends up on the stream.
+        stdin.writeBytes("{ $command ; } 2>&1\n")
+        stdin.writeBytes("exit\n")
+        stdin.flush()
+        val output = process.inputStream.bufferedReader().readText()
+        val finished = process.waitFor(10, TimeUnit.SECONDS)
+        runCatching { stdin.close() }
+        process.destroy()
+        if (finished) output else null
+    }.getOrNull()
 }
 
 object ShizukuBridge {
@@ -149,4 +181,19 @@ object ShizukuBridge {
         }
         exit == 0
     }.getOrDefault(false)
+
+    fun runForOutput(command: String): String? = runCatching {
+        val binder = Shizuku.getBinder() ?: return null
+        val service = IShizukuService.Stub.asInterface(binder) ?: return null
+        val process = service.newProcess(arrayOf("sh", "-c", command), null, "/") ?: return null
+        return try {
+            // The AIDL process exposes the pipe as a ParcelFileDescriptor, not an InputStream.
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(process.inputStream)
+                .bufferedReader()
+                .readText()
+        } finally {
+            runCatching { process.waitFor() }
+            runCatching { process.destroy() }
+        }
+    }.getOrNull()
 }

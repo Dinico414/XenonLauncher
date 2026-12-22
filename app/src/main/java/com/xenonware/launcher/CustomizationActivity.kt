@@ -128,6 +128,10 @@ class CustomizationActivity : ComponentActivity() {
         settingsViewModel.refreshThemeState()
         // Usage access is granted on a system screen, so the state may have changed while away.
         settingsViewModel.refreshUsageAccess()
+        // So is privileged access, and with it whether this device has the bubbles command at all.
+        // The tile below is hidden while that probe says unsupported, so a stale answer hid the
+        // Bubbles toggle permanently on a phone that does support it.
+        settingsViewModel.refreshDeviceCapabilities()
         themePreferenceState = sharedPreferenceManager.theme
         blackedOutModeState = sharedPreferenceManager.blackedOutModeEnabled
         coverThemeEnabledState = sharedPreferenceManager.coverThemeEnabled

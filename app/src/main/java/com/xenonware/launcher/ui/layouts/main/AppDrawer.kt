@@ -76,6 +76,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Settings
@@ -199,6 +200,7 @@ import com.xenonware.launcher.model.SearchHistoryEntry
 import com.xenonware.launcher.model.SearchHistoryType
 import com.xenonware.launcher.model.SearchResult
 import com.xenonware.launcher.ui.res.AllAppsDivider
+import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.res.notification.NotificationBadge
 import com.xenonware.launcher.ui.res.search.SearchHistoryItem
 import com.xenonware.launcher.ui.res.search.SearchResultItem
@@ -227,6 +229,20 @@ enum class SearchType {
 }
 
 private val AppListItemFocusRingWidth = 2.dp
+
+/**
+ * The app whose long-press menu is open, where the press landed, and where it came from.
+ *
+ * [isSuggestion] is recorded at the press site rather than recovered later from the press
+ * coordinates. The suggestion row sits above the grid in the same scrolling list, so comparing
+ * the press point against the row's bounds also matched apps in the grid that happened to be
+ * drawn underneath it, and it silently stopped matching whenever the row scrolled.
+ */
+private data class AppMenuRequest(
+    val app: AppInfo,
+    val offset: Offset,
+    val isSuggestion: Boolean = false,
+)
 
 @Composable
 fun AppDrawer(
@@ -315,6 +331,8 @@ fun AppDrawer(
     val showHiddenAppsInSearch by viewModel.showHiddenAppsInSearch.collectAsState()
     val hiddenApps by viewModel.hiddenApps.collectAsState()
     val bubbleShortcutEnabled by viewModel.bubbleShortcutEnabled.collectAsState()
+    val freeformShortcutEnabled by viewModel.freeformShortcutEnabled.collectAsState()
+    val bubbleSupported by viewModel.bubbleSupported.collectAsState()
     val hasPrivilegedShell by viewModel.hasPrivilegedShell.collectAsState()
     val allApps by viewModel.allApps.collectAsState()
     val iconShape by viewModel.drawerIconShape.collectAsState()
@@ -369,11 +387,11 @@ fun AppDrawer(
 
     var showMenu by remember { mutableStateOf(false) }
     var searchResultMenuApp by remember { mutableStateOf<AppInfo?>(null) }
-    var appMenuInfo by remember { mutableStateOf<Pair<AppInfo, Offset>?>(null) }
+    var appMenuInfo by remember { mutableStateOf<AppMenuRequest?>(null) }
     var drawerOrigin by remember { mutableStateOf(Offset.Zero) }
     var drawerInWindow by remember { mutableStateOf(Offset.Zero) }
     var menuCard by remember { mutableStateOf<Pair<AppInfo, Rect>?>(null) }
-    val menuApp = appMenuInfo?.first ?: searchResultMenuApp
+    val menuApp = appMenuInfo?.app ?: searchResultMenuApp
     LaunchedEffect(menuApp) {
         if (menuApp == null) menuCard = null
     }
@@ -401,7 +419,6 @@ fun AppDrawer(
 
     val recentCount = if (isWideScreen) 6 else 4
     val appSuggestionsEnabled by viewModel.appSuggestionsEnabled.collectAsState()
-    var suggestionRowBounds by remember { mutableStateOf(Rect.Zero) }
     val recentApps = remember(suggestedApps, recentlyOpened, recentCount, appSuggestionsEnabled) {
         if (!appSuggestionsEnabled) {
             emptyList()
@@ -641,7 +658,10 @@ fun AppDrawer(
 
             DrawerNavAction.ContextMenu -> {
                 val app = navItems().getOrNull(focusedAppIndex) ?: return false
-                appMenuInfo = app to (menuCard?.takeIf { it.first == app }?.second?.topLeft ?: Offset.Zero)
+                appMenuInfo = AppMenuRequest(
+                    app = app,
+                    offset = menuCard?.takeIf { it.first == app }?.second?.topLeft ?: Offset.Zero,
+                )
                 true
             }
 
@@ -762,6 +782,7 @@ fun AppDrawer(
 
     val splitScreenLabel = stringResource(R.string.split_screen)
     val bubbleLabel = stringResource(R.string.bubble)
+    val freeformLabel = stringResource(R.string.freeform)
     val uninstallLabel = stringResource(R.string.uninstall)
     val appInfoLabel = stringResource(R.string.app_info)
     val editLabel = stringResource(R.string.edit)
@@ -781,7 +802,21 @@ fun AppDrawer(
         val errorColor = colorScheme.error
         val errorContainerColor = errorColor.copy(alpha = if (isSearch) 0.15f else 0.25f)
         
-        return remember(app, isSearch, appMenuOrder, hiddenApps, isSuggestion) {
+        // The shortcut capabilities and the hidden-app set are read inside this block, so they
+        // must be keys too. Leaving them out froze the menu on the first build: toggling the
+        // freeform shortcut in settings never produced the menu entry, because the cached list
+        // was reused for the same app and `appMenuOrder` had not changed.
+        return remember(
+            app,
+            isSearch,
+            isSuggestion,
+            appMenuOrder,
+            hiddenApps,
+            bubbleShortcutEnabled,
+            freeformShortcutEnabled,
+            bubbleSupported,
+            hasPrivilegedShell,
+        ) {
             val list = mutableListOf<MenuItem>()
             appMenuOrder.forEach { itemId ->
                 when (AppMenuItem.fromId(itemId)) {
@@ -844,8 +879,11 @@ fun AppDrawer(
                             MenuItem(
                                 text = editLabel,
                                 onClick = {
-                                    onEditApp(app)
+                                    // Only dismiss the context menu. The drawer stays open behind the
+                                    // dialog so the edit sheet appears over the app grid it belongs
+                                    // to, which is also what keeps the haze backdrop visible.
                                     closeMenu()
+                                    onEditApp(app)
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.Edit, null) }
                             )
@@ -886,8 +924,25 @@ fun AppDrawer(
                         )
                     }
 
+                    AppMenuItem.FREEFORM -> {
+                        if (freeformShortcutEnabled && hasPrivilegedShell) {
+                            list.add(
+                                MenuItem(
+                                    text = freeformLabel,
+                                    onClick = {
+                                        closeMenu()
+                                        viewModel.launchAppInFreeform(appKey(app)) { onDismiss() }
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.OpenInFull, null) }
+                                )
+                            )
+                        }
+                    }
+
                     AppMenuItem.BUBBLE -> {
-                        if (bubbleShortcutEnabled && hasPrivilegedShell) {
+                        // Also gated on real device support: the WMShell bubbles command does not
+                        // exist on Android 12, where offering the action would just fail.
+                        if (bubbleShortcutEnabled && hasPrivilegedShell && bubbleSupported) {
                             list.add(
                                 MenuItem(
                                     text = bubbleLabel,
@@ -961,6 +1016,18 @@ fun AppDrawer(
     }
     var offsetY by remember { mutableFloatStateOf(0f) }
     var sheetHeightPx by remember { mutableIntStateOf(0) }
+
+    // A drag dismissal leaves offsetY at the full sheet height. AnimatedVisibility keeps this
+    // content composed for the length of its exit animation, so re-opening the drawer inside
+    // that window reused the dragged-down offset: the scrim and its blur faded back in while
+    // the sheet itself stayed off screen. Reset both on every open so a re-open always starts
+    // from the resting position.
+    LaunchedEffect(isVisible) {
+        if (isVisible) {
+            offsetY = 0f
+            backProgress.snapTo(0f)
+        }
+    }
 
     val currentProgress = remember(offsetY, sheetHeightPx, backProgress.value) {
         val dragProgress =
@@ -1112,12 +1179,6 @@ fun AppDrawer(
                     }
                 )
                 .graphicsLayer(clip = false)
-                // NOTE: this sheet must NOT be a hazeSource. Every haze effect inside the drawer
-                // (the search bar, the menu disc) resolves through `hazeState`, and whatever the
-                // node carrying the effect has already drawn is not available to it. Registering
-                // the sheet here collapsed those effects onto themselves - the search bar lost its
-                // blur entirely. The dialog scrim solves this differently: it lives above this
-                // sheet in MainActivity and samples sources that sit outside it.
                 .background(
                     containerColor,
                     run {
@@ -1128,9 +1189,6 @@ fun AppDrawer(
                         )
                     }
                 )
-                // Consume every touch that lands on the sheet so it can never fall
-                // through to the scrim's dismiss handler. Transparent indication keeps
-                // the sheet visually unchanged.
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -1141,9 +1199,6 @@ fun AppDrawer(
                     .fillMaxSize()
                     .animateContentSize(animationSpec = tween(300))
                     .graphicsLayer(clip = false)
-                    // Catch navigation keys wherever they land in the drawer. onPreviewKeyEvent runs
-                    // before descendants, so a key is handled even if focus sits on the sheet rather
-                    // than a cell.
                     .onPreviewKeyEvent { event -> handleDrawerNavKey(event) }
             ) {
                 Spacer(Modifier.height(LargestSpacer))
@@ -1249,14 +1304,7 @@ fun AppDrawer(
                                             Column(verticalArrangement = Arrangement.spacedBy(SmallSpacer)) {
                                                 Row(
                                                     modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .onGloballyPositioned { slot ->
-                                                            val origin = slot.findRootCoordinates()
-                                                            suggestionRowBounds = Rect(
-                                                                offset = origin.positionOnScreen() - drawerOrigin,
-                                                                size = origin.size.toSize(),
-                                                            )
-                                                        },
+                                                        .fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.spacedBy(
                                                         LargestSpacer
                                                     )
@@ -1275,7 +1323,13 @@ fun AppDrawer(
                                                                     onDismiss = onDismiss,
                                                                     onPinApp = onPinApp,
                                                                     dragDropState = dragDropState,
-                                                                    onLongPress = { appMenuInfo = app to it },
+                                                                    onLongPress = {
+                                                                        appMenuInfo = AppMenuRequest(
+                                                                            app = app,
+                                                                            offset = it,
+                                                                            isSuggestion = true,
+                                                                        )
+                                                                    },
                                                                     onLongPressCancelled = { appMenuInfo = null },
                                                                     iconShape = iconShape,
                                                                     showShadow = showShadow,
@@ -1320,7 +1374,7 @@ fun AppDrawer(
                                     onDismiss = onDismiss,
                                     onPinApp = onPinApp,
                                     dragDropState = dragDropState,
-                                    onLongPress = { appMenuInfo = app to it },
+                                    onLongPress = { appMenuInfo = AppMenuRequest(app, it) },
                                     onLongPressCancelled = { appMenuInfo = null },
                                     iconShape = iconShape,
                                     showShadow = showShadow,
@@ -1405,7 +1459,13 @@ fun AppDrawer(
                                                                         onDismiss = onDismiss,
                                                                         onPinApp = onPinApp,
                                                                         dragDropState = dragDropState,
-                                                                        onLongPress = { appMenuInfo = app to it },
+                                                                        onLongPress = {
+                                                                            appMenuInfo = AppMenuRequest(
+                                                                                app = app,
+                                                                                offset = it,
+                                                                                isSuggestion = true,
+                                                                            )
+                                                                        },
                                                                         onLongPressCancelled = { appMenuInfo = null },
                                                                         iconShape = iconShape,
                                                                         showShadow = showShadow,
@@ -1500,7 +1560,10 @@ fun AppDrawer(
                                                         totalDragDistance = 0f
                                                         // Show the menu the instant the long press
                                                         // fires instead of waiting for the release.
-                                                        appMenuInfo = app to (itemPosState.value + offset)
+                                                        appMenuInfo = AppMenuRequest(
+                                                            app = app,
+                                                            offset = itemPosState.value + offset,
+                                                        )
                                                     }, onDrag = { change, dragAmount ->
                                                         totalDragDistance += dragAmount.getDistance()
                                                         val threshold = with(density) { ExtraLargerSpacing.toPx() }
@@ -1677,6 +1740,8 @@ fun AppDrawer(
                             onDismissRequest = { searchResultMenuApp = null },
                             items = buildAppMenuItems(app, isSearch = true) { searchResultMenuApp = null },
                             hazeState = if (blurEnabled) hazeState else null,
+                            hazeMaterial = { HazeMaterials.regular() },
+                            border = SurfaceBorderHairline,
                             offsetX = with(density) { searchResultPressOffset.x.toDp() },
                             offsetY = with(density) { searchResultPressOffset.y.toDp() },
                             anchorPos = Offset.Zero,
@@ -1752,10 +1817,6 @@ fun AppDrawer(
                             outsidePadding = PaddingValues(0.dp),
                             value = searchQuery,
                             onValueChange = { newValue ->
-                                // A soft-keyboard "Enter" reaches us as a committed newline rather
-                                // than as a key event, so it is turned into a submit here and kept
-                                // out of the query. Hardware Enter is handled in
-                                // handleDrawerNavKey instead.
                                 if (newValue.contains('\n')) {
                                     searchQuery = newValue.replace("\n", "").trim()
                                     submitSearch()
@@ -1763,16 +1824,12 @@ fun AppDrawer(
                                     searchQuery = newValue
                                 }
                             },
-                            // Without this the field keeps its default ImeAction.Done +
-                            // NoEnterAction, which renders as a checkmark that only dismisses the
-                            // keyboard: the search could never be submitted from the touch
-                            // keyboard. ImeAction.Search renders a search key and routes it to
-                            // onSearch below.
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                             placeholder = stringResource(R.string.search),
                             hazeState = hazeState,
-                            blurEnabled = blurEnabled,
+                            hazeMaterial = { HazeMaterials.regular() },
+                            border = SurfaceBorderHairline,
                             navigationProgress = iconMorphProgress,
                             onNavigationClick = { closeSearchOrDismiss() },
                             fontFamily = mainFontFamily,
@@ -1838,33 +1895,29 @@ fun AppDrawer(
                                     })
                             ),
                             menuMainContextFont = mainFontFamily,
-                            menuSubContextFont = subFontFamily
+                            menuSubContextFont = subFontFamily,
+                            menuHazeMaterial = { HazeMaterials.regular() },
+                            menuBorder = SurfaceBorderHairline
                         )
                     }
                 }
             }
         }
 
-        appMenuInfo?.let { (app, offset) ->
-            val fromSuggestionRow = searchQuery.isEmpty() &&
-                    appSuggestionsEnabled &&
-                    recentApps.isNotEmpty() &&
-                    recentApps.any {
-                        it.packageName == app.packageName &&
-                                it.className == app.className &&
-                                suggestionRowBounds.contains(offset)
-                    }
+        appMenuInfo?.let { request ->
             XenonDropDown(
                 expanded = true,
                 onDismissRequest = { appMenuInfo = null },
                 items = buildAppMenuItems(
-                    app,
+                    request.app,
                     isSearch = false,
-                    isSuggestion = fromSuggestionRow,
+                    isSuggestion = request.isSuggestion,
                 ) { appMenuInfo = null },
                 hazeState = if (blurEnabled) hazeState else null,
-                offsetX = with(density) { offset.x.toDp() },
-                offsetY = with(density) { offset.y.toDp() },
+                hazeMaterial = { HazeMaterials.regular() },
+                border = SurfaceBorderHairline,
+                offsetX = with(density) { request.offset.x.toDp() },
+                offsetY = with(density) { request.offset.y.toDp() },
                 anchorPos = Offset.Zero,
                 alignment = Alignment.Center,
                 mainContextFont = mainFontFamily,

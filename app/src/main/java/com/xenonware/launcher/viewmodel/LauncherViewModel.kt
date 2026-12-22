@@ -75,6 +75,7 @@ import com.xenonware.launcher.pages.PageRegistry
 import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.util.AppBubble
 import com.xenonware.launcher.util.AppDrawerGridSize
+import com.xenonware.launcher.util.AppFreeform
 import com.xenonware.launcher.util.AudioSpectrumAnalyzer
 import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.ColorUtils
@@ -329,6 +330,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 _bubbleShortcutEnabled.value = prefManager.bubbleShortcutEnabled
                 _hasPrivilegedShell.value = PrivilegedShell.isUsable()
             }
+            // Same as bubbles: the capability is re-probed because the drawer menu gates the
+            // freeform entry on it, and access can be granted or revoked in Shizuku's own app.
+            "freeform_shortcut_enabled" -> {
+                _freeformShortcutEnabled.value = prefManager.freeformShortcutEnabled
+                _hasPrivilegedShell.value = PrivilegedShell.isUsable()
+                refreshWindowCapabilities()
+            }
             "notification_indicator_type" -> _notificationIndicatorType.value = prefManager.notificationIndicatorType
             "notification_message_type" -> _notificationMessageType.value = prefManager.notificationMessageType
             "temp_unit" -> {
@@ -582,15 +590,43 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _bubbleShortcutEnabled = MutableStateFlow(prefManager.bubbleShortcutEnabled)
     val bubbleShortcutEnabled: StateFlow<Boolean> = _bubbleShortcutEnabled
 
+    /** Opt-in freeform window action for the app long-press menu; needs Shizuku or root. */
+    private val _freeformShortcutEnabled = MutableStateFlow(prefManager.freeformShortcutEnabled)
+    val freeformShortcutEnabled: StateFlow<Boolean> = _freeformShortcutEnabled
+
     /** Whether root or Shizuku is usable right now, so the menu only offers a working action. */
     private val _hasPrivilegedShell = MutableStateFlow(PrivilegedShell.isUsable())
     val hasPrivilegedShell: StateFlow<Boolean> = _hasPrivilegedShell
+
+    /**
+     * Whether the device can create WMShell bubbles at all. False on Android 12, where the
+     * `statusbar wmshell-passthrough bubbles` command does not exist, so the action is hidden
+     * there instead of failing when tapped.
+     */
+    private val _bubbleSupported = MutableStateFlow(false)
+    val bubbleSupported: StateFlow<Boolean> = _bubbleSupported
+
+    private fun refreshWindowCapabilities() {
+        viewModelScope.launch {
+            val usable = withContext(Dispatchers.IO) { PrivilegedShell.isUsable() }
+            _hasPrivilegedShell.value = usable
+            // Probing needs the privileged shell, so only bother once access actually exists.
+            _bubbleSupported.value = if (usable) {
+                withContext(Dispatchers.IO) { AppBubble.isSupported() }
+            } else {
+                false
+            }
+        }
+    }
 
     fun setAppDrawerVisible(visible: Boolean) {
         _isAppDrawerVisible.value = visible
         // Access can be granted or revoked in Shizuku's own app while the launcher stays alive, so
         // re-check whenever the drawer opens instead of only when the preference changes.
-        if (visible) _hasPrivilegedShell.value = PrivilegedShell.isUsable()
+        if (visible) {
+            AppBubble.invalidate()
+            refreshWindowCapabilities()
+        }
     }
 
     private val _blackedOutModeEnabled = MutableStateFlow(prefManager.blackedOutModeEnabled)
@@ -1777,6 +1813,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val pkg = packageName.substringBefore("/")
         viewModelScope.launch {
             val opened = AppBubble.openAsync(pkg)
+            if (!opened) {
+                launchApp(packageName)
+                onFallbackToLaunch()
+            }
+        }
+    }
+
+    /**
+     * Opens [packageName] in a floating window. Freeform cannot be forced through public APIs, so
+     * this goes through the privileged shell; if that fails the app launches normally rather than
+     * doing nothing.
+     */
+    fun launchAppInFreeform(packageName: String, onFallbackToLaunch: () -> Unit = {}) {
+        if (packageName.isBlank()) return
+        viewModelScope.launch {
+            val opened = AppFreeform.openAsync(packageName)
             if (!opened) {
                 launchApp(packageName)
                 onFallbackToLaunch()
