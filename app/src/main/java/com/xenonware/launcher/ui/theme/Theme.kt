@@ -207,10 +207,6 @@ fun XenonTheme(
             val activity = view.context as? Activity
             activity?.window?.let { window ->
                 WindowCompat.setDecorFitsSystemWindows(window, false)
-
-                val insetsController = WindowCompat.getInsetsController(window, view)
-                insetsController.isAppearanceLightStatusBars = !darkTheme
-                insetsController.isAppearanceLightNavigationBars = !darkTheme
             }
         }
     }

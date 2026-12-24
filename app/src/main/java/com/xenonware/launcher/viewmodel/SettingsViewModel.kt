@@ -44,12 +44,14 @@ import com.xenonware.launcher.ui.res.IconShape
 import com.xenonware.launcher.util.AccessibilityUtils
 import com.xenonware.launcher.util.AppBubble
 import com.xenonware.launcher.util.ClockFont
+import com.xenonware.launcher.util.DEFAULT_GLASS_OPACITY
 import com.xenonware.launcher.util.PrivilegedShell
 import com.xenonware.launcher.util.UsageAccessUtils
 import com.xenonware.launcher.util.quantizeAppIconSizeScale
 import com.xenonware.launcher.util.quantizeClockSizeScale
 import com.xenonware.launcher.util.quantizeDockMaxWidth
 import com.xenonware.launcher.util.quantizeDockSizeScale
+import com.xenonware.launcher.util.quantizeGlassOpacity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -111,6 +113,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val _blurEnabled = MutableStateFlow(sharedPreferenceManager.blurEnabled)
     val blurEnabled: StateFlow<Boolean> = _blurEnabled.asStateFlow()
+
+    private val _glassOpacity = MutableStateFlow(sharedPreferenceManager.glassOpacity)
+    val glassOpacity: StateFlow<Float> = _glassOpacity.asStateFlow()
 
     private val _isGridLayout = MutableStateFlow(sharedPreferenceManager.isGridLayout)
     val isGridLayout: StateFlow<Boolean> = _isGridLayout.asStateFlow()
@@ -373,6 +378,33 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _showCoverSelectionDialog = MutableStateFlow(false)
     val showCoverSelectionDialog: StateFlow<Boolean> = _showCoverSelectionDialog.asStateFlow()
 
+    private val _showForegroundColorsDialog = MutableStateFlow(false)
+    val showForegroundColorsDialog: StateFlow<Boolean> = _showForegroundColorsDialog.asStateFlow()
+
+    fun onForegroundColorsClicked() {
+        _showForegroundColorsDialog.value = true
+    }
+
+    fun dismissForegroundColorsDialog() {
+        _showForegroundColorsDialog.value = false
+    }
+
+    fun foregroundMode(
+        target: com.xenonware.launcher.util.BrightnessTarget,
+        orientation: com.xenonware.launcher.util.BrightnessOrientation,
+    ): com.xenonware.launcher.util.BrightnessMode =
+        sharedPreferenceManager.foregroundBrightnessMode(target, orientation)
+
+    fun setForegroundMode(
+        target: com.xenonware.launcher.util.BrightnessTarget,
+        orientation: com.xenonware.launcher.util.BrightnessOrientation,
+        mode: com.xenonware.launcher.util.BrightnessMode,
+    ) {
+        sharedPreferenceManager.setForegroundBrightnessMode(target, orientation, mode)
+        // Let the running launcher pick the change up without a restart.
+        com.xenonware.launcher.util.notifyBrightnessChanged()
+    }
+
     private val _showGlobalIconPackDialog = MutableStateFlow(false)
     val showGlobalIconPackDialog: StateFlow<Boolean> = _showGlobalIconPackDialog.asStateFlow()
 
@@ -603,6 +635,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             "experimental_options_enabled" -> _experimentalOptionsEnabled.value = sharedPreferenceManager.experimentalOptionsEnabled
             "experimental_widget_adjustments_enabled" -> _experimentalWidgetAdjustmentsEnabled.value = sharedPreferenceManager.experimentalWidgetAdjustmentsEnabled
             "blur_enabled" -> _blurEnabled.value = sharedPreferenceManager.blurEnabled
+            "glass_opacity" -> _glassOpacity.value = sharedPreferenceManager.glassOpacity
             "is_grid_layout" -> _isGridLayout.value = sharedPreferenceManager.isGridLayout
             "open_keyboard" -> _openKeyboard.value = sharedPreferenceManager.openKeyboard
             "open_keyboard_portrait_only" -> _openKeyboardPortraitOnly.value = sharedPreferenceManager.openKeyboardPortraitOnly
@@ -759,6 +792,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setBlurEnabled(enabled: Boolean) {
         sharedPreferenceManager.blurEnabled = enabled
         _blurEnabled.value = enabled
+    }
+
+    fun setGlassOpacity(opacity: Float) {
+        val snapped = quantizeGlassOpacity(opacity)
+        sharedPreferenceManager.glassOpacity = snapped
+        _glassOpacity.value = snapped
     }
 
     fun setGridLayout(enabled: Boolean) {
@@ -1258,6 +1297,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         // Re-initialize StateFlows with default values
         _blackedOutModeEnabled.value = false
         _blurEnabled.value = true
+        _glassOpacity.value = DEFAULT_GLASS_OPACITY
         _isGridLayout.value = true
         _openKeyboard.value = false
         _openKeyboardPortraitOnly.value = false

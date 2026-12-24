@@ -334,15 +334,6 @@ private fun shiftHue(c: Color, degrees: Float): Color {
 // Composable
 // =============================================================================================
 
-/**
- * Layers, bottom to top:
- *  1. Glow canvas (heavily blurred): waves (if [waves] = 1), the bloom of layer 1, beat flash.
- *     Only present when waves or a visualizer style is on.
- *  2. Layer 1 canvas (crisp): [visualizerStyle] driven by [reactivity] (GLOW lives in the blur).
- *  3. Geometric canvas (crisp): [geometricStyle].
- *
- * With everything off nothing is drawn and the frame loop doesn't run.
- */
 @Composable
 fun MusicVisualizer(
     isPlaying: Boolean,
@@ -356,22 +347,15 @@ fun MusicVisualizer(
     bandThickness: Dp = 64.dp,
     blurRadius: Dp = 40.dp,
     gridSpacing: Dp = 18.dp,
-    /** Spacing of the diamond grid ([GeometricStyle.DIAMONDS]); smaller = finer. */
     diamondSpacing: Dp = 28.dp,
-    /** Soft fade-out towards the left edge: alpha ramp + crisp layers dissolving into blur. 0 = off. */
     leftFade: Dp = 0.dp,
-    /** How blurry the crisp layers get inside [leftFade]. */
     edgeBlur: Dp = 12.dp,
     intensity: Float = 1f,
-    /**
-     * Owned by LauncherViewModel (started/stopped with foreground, page visibility and playback).
-     * null → synthetic beat while [isPlaying].
-     */
     analyzer: AudioSpectrumAnalyzer? = null,
 ) {
     require(colors.isNotEmpty()) { "colors must not be empty" }
 
-    val engine = remember { GlowEngine() }
+    val engine = GlowEngine.shared
     val currentPlaying by rememberUpdatedState(isPlaying)
     val currentAnalyzer by rememberUpdatedState(analyzer)
     val currentIntensity by rememberUpdatedState(intensity)
@@ -380,7 +364,6 @@ fun MusicVisualizer(
     val currentGeometric by rememberUpdatedState(geometricStyle)
 
     val wavesOn = waves != 0
-    // The glow canvas (and the beat flash inside it) only exists when waves or a style is on
     val glowOn = wavesOn || visualizerStyle != VisualizerStyle.OFF
     val anythingOn = glowOn || geometricStyle != GeometricStyle.OFF
 
@@ -403,8 +386,6 @@ fun MusicVisualizer(
     }
 
     Box(modifier) {
-        // 1) Glow — heavily blurred. The left fade is applied before the blur, so the edge
-        //    dissolves softly instead of being cut.
         if (glowOn) {
             val glowModifier = if (leftFade > 0.dp) {
                 Modifier
@@ -454,11 +435,6 @@ private val GLOW_FADE = arrayOf(0f to 0f, 0.3f to 0.25f, 0.7f to 0.8f, 1f to 1f)
 private val SHARP_FADE = arrayOf(0f to 0f, 0.35f to 0f, 1f to 1f)
 private val BLUR_COPY_FADE = arrayOf(0f to 0f, 0.45f to 0.8f, 1f to 0f)
 
-/**
- * A crisp layer. With a [leftFade], it's drawn twice: sharp (fading out towards the edge) and
- * blurred (taking over near the edge, then fading out too), so it dissolves into blur and
- * transparency instead of being cut.
- */
 @Composable
 private fun BoxScope.CrispLayer(leftFade: Dp, edgeBlur: Dp, draw: DrawScope.() -> Unit) {
     if (leftFade <= 0.dp) {
@@ -775,12 +751,13 @@ private fun DrawScope.drawGrid(engine: GlowEngine, spacingPx: Float, bandPx: Flo
 
         for (c in 0 until cols) {
             val baseX = startX + c * spacingPx
+            if (baseX < -spacingPx * 1.5f || baseX > w + spacingPx * 1.5f) continue
             val normX = (baseX / w).coerceIn(0f, 1f)
             val field = engine.fieldAt(normX)
 
             val wv = sin(TWO_PI * (normX * 1.4f) + rPhase)
             var x = baseX + amp * 0.35f * cos(yCosTerm + c * 0.3f)
-            var y = baseY + amp * wv - field * rise * 0.18f * heightScale
+            var y = baseY + amp * wv * GRID_WAVE_AMP - field * rise * GRID_FIELD_LIFT * heightScale
 
             // Zoom around the bottom center
             x = pivotX + (x - pivotX) * zoom
@@ -891,13 +868,14 @@ private fun DrawScope.drawDiamondGrid(engine: GlowEngine, spacingPx: Float, band
 
         for (c in 0 until cols) {
             val baseX = startX + c * spacingPx + shift
+            if (baseX < -spacingPx * 1.5f || baseX > w + spacingPx * 1.5f) continue
             val normX = (baseX / w).coerceIn(0f, 1f)
             val field = engine.fieldAt(normX)
 
             // Wave travels along the diagonal
             val wv = sin(TWO_PI * (normX * 1.4f) + rPhaseTerm)
             var x = baseX + amp * 0.35f * cos(yCosTerm + c * 0.3f)
-            var y = baseY + amp * wv - field * rise * 0.18f * heightScale
+            var y = baseY + amp * wv * GRID_WAVE_AMP - field * rise * GRID_FIELD_LIFT * heightScale
 
             // Zoom around the bottom center
             x = pivotX + (x - pivotX) * zoom
@@ -972,20 +950,24 @@ private const val LAYERS = 4
 private const val PLUMES = 21
 private const val PLUME_STEP = 0.045f
 private const val PLUME_POINTS = 24
-private const val SEGMENTS = 64
+private const val SEGMENTS = 32
+private const val GRID_FIELD_LIFT = 0.07f
+private const val GRID_WAVE_AMP = 0.45f
 private const val SHAPE_POINTS = 72
-private const val MAX_SHAPES = 16
+private const val MAX_SHAPES = 32
 private const val TWO_PI = (2 * PI).toFloat()
 private const val DEG = (PI / 180).toFloat()
 private const val KICK_IMPULSE = 7f
-private const val ZOOM_AMOUNT = 0.12f      // steady zoom per unit of bass
-private const val ZOOM_KICK = 1.8f         // extra springy zoom on each kick
+private const val ZOOM_AMOUNT = 0.12f
+private const val ZOOM_KICK = 1.8f
 private const val LIVE_GRACE_SECONDS = 3f
-private const val AMBIENT_INTERVAL = 1.4f
-private const val HISTORY_STEP = 0.02f     // AMPLITUDE: one history slot every 20 ms
+private const val AMBIENT_INTERVAL = 0.7f
+private const val HISTORY_STEP = 0.02f
 
 private const val BASS_MAX_HZ = 160f
 private const val MID_MAX_HZ = 2_500f
+
+private const val SYNTH_TOP_HZ = 14_000f
 
 private val LAYER_BASE = floatArrayOf(0.55f, 0.75f, 0.6f, 0.7f)
 private val LAYER_FREQ = floatArrayOf(1.2f, 1.9f, 1.5f, 2.6f)
@@ -998,7 +980,6 @@ private const val KIND_COOKIE = 1
 private const val KIND_CLOVER = 2
 private const val KIND_TRIANGLE = 3
 
-/** Plume 0 in the middle, then alternating left/right towards the edges. */
 private fun plumeAnchor(j: Int): Float {
     if (j == 0) return 0.5f
     val k = (j + 1) / 2
@@ -1006,7 +987,6 @@ private fun plumeAnchor(j: Int): Float {
     return 0.5f + side * k * PLUME_STEP
 }
 
-/** Onset detector with hysteresis: returns the onset strength once per hit, else 0. */
 private class Onset(private val threshold: Float, private val ratio: Float) {
     private var avg = 0f
     private var armed = true
@@ -1043,12 +1023,14 @@ private class FloatingShape {
 
 private class GlowEngine {
 
+    companion object {
+        val shared = GlowEngine()
+    }
+
     val frame = mutableLongStateOf(0L)
 
-    /** Read in the draw phase → the Canvas redraws every frame without recomposition. */
     fun observeFrame(): Long = frame.longValue
 
-    // Source spectrum (live analyzer bands or synthetic), log-spaced
     private var liveBands = FloatArray(SRC_BANDS)
     private var liveCenters = FloatArray(SRC_BANDS)
     private val synthBands = FloatArray(SRC_BANDS)
@@ -1056,7 +1038,10 @@ private class GlowEngine {
     private var srcBands = synthBands
     private var srcCenters = synthCenters
 
+    private var srcTopHz = SYNTH_TOP_HZ
+
     // Springy bins
+    private val powTarget = FloatArray(SPEC_N)
     private val rawLevel = FloatArray(SPEC_N)
     private val specLevel = FloatArray(SPEC_N)
     private val specH = FloatArray(SPEC_N)
@@ -1087,7 +1072,6 @@ private class GlowEngine {
     val plumeH = FloatArray(PLUMES)
     private val plumeSigma = FloatArray(PLUMES) { 0.06f - 0.0014f * it }
 
-    /** Height of layer 1 along x (0..1), used by the waves and the grid. */
     private val field = FloatArray(SEGMENTS + 1)
 
     var bass = 0f; private set
@@ -1128,8 +1112,9 @@ private class GlowEngine {
         time += dt
 
         if (analyzer?.hasFreshSignal() == true) lastLiveAt = time
+        val graceAvailable = lastLiveAt > 0f && time - lastLiveAt < LIVE_GRACE_SECONDS
         val live = analyzer?.takeIf {
-            it.isRunning && (it.hasFreshSignal() || !isPlaying || time - lastLiveAt < LIVE_GRACE_SECONDS)
+            it.isRunning && (it.hasFreshSignal() || !isPlaying || graceAvailable)
         }
 
         // 1) Source: live analyzer or synthetic
@@ -1149,6 +1134,8 @@ private class GlowEngine {
             }
             srcBands = liveBands
             srcCenters = liveCenters
+            // Follow the real capture bandwidth so the sweep reaches the right edge
+            srcTopHz = live.topHz.coerceIn(1_000f, 24_000f)
             rawBass = live.bass
             rawMid = live.mid
             rawHigh = live.high
@@ -1162,9 +1149,10 @@ private class GlowEngine {
             if (isPlaying) synthesize() else synthBands.fill(0.02f)
             srcBands = synthBands
             srcCenters = synthCenters
+            srcTopHz = SYNTH_TOP_HZ
             rawBass = groupAvg(0f, BASS_MAX_HZ)
             rawMid = groupAvg(BASS_MAX_HZ, MID_MAX_HZ)
-            rawHigh = groupAvg(MID_MAX_HZ, 20_000f)
+            rawHigh = groupAvg(MID_MAX_HZ, SYNTH_TOP_HZ)
             rawVolume = if (isPlaying) (0.35f * rawBass + 0.4f * rawMid + 0.25f * rawHigh + 0.2f).coerceIn(0f, 1f) else 0f
             for (i in 0 until WAVE_N) {
                 val x = i / (WAVE_N - 1f)
@@ -1206,7 +1194,7 @@ private class GlowEngine {
                             hatEnv * 0.6f * smoothstep(0.75f, 1f, t)).coerceIn(0f, 1f)
                 }
             }
-            else -> mapRange(30f, 14_000f) // SPECTRUM
+            else -> mapRange(30f, srcTopHz) // SPECTRUM
         }
 
         // 4) Smoothing & groups
@@ -1227,9 +1215,10 @@ private class GlowEngine {
 
         // 5) Springs (sub-stepped for stability)
         val zoomTarget = ZOOM_AMOUNT * bass
-        val powTarget = FloatArray(SPEC_N) { k ->
+        // Reused scratch array — this used to allocate 64 floats on every frame (~15 KB/s).
+        for (k in 0 until SPEC_N) {
             val lvl = specLevel[k]
-            if (lvl <= 0f) 0f else lvl.pow(1.2f) * specGain[k]
+            powTarget[k] = if (lvl <= 0f) 0f else lvl.pow(1.2f) * specGain[k]
         }
         var remaining = dt
         while (remaining > 0f) {
@@ -1275,10 +1264,11 @@ private class GlowEngine {
                 VisualizerStyle.GLOW, VisualizerStyle.OFF -> {
                     var f = 0f
                     for (j in 0 until PLUMES) {
-                        val d = (xn - plumeX[j]) / plumeSigma[j]
-                        if (abs(d) < 3f) {
-                            f += plumeH[j] * exp(-d * d)
-                        }
+                        val dx = abs(xn - plumeX[j])
+                        val reach = plumeSigma[j] * 3f
+                        if (dx >= reach) continue
+                        val d = dx / plumeSigma[j]
+                        f += plumeH[j] * exp(-d * d)
                     }
                     f
                 }
@@ -1369,7 +1359,7 @@ private class GlowEngine {
         flash = (flash + strength * 1.2f).coerceAtMost(1f)
         for (i in 0 until LAYERS) humpKick[i] += (hash(kickCount * 5 + i) - 0.5f) * 0.12f * strength
         if (shapesEnabled) {
-            repeat(if (strength > 0.3f) 2 else 1) {
+            repeat(if (strength > 0.3f) 4 else 2) {
                 spawnShape(
                     x = 0.5f + (rng.nextFloat() - 0.5f) * 0.5f,
                     vy = 0.8f + strength * 2f,
@@ -1475,8 +1465,8 @@ private class GlowEngine {
         }
 
         ambientTimer += dt * (if (isPlaying) 1f else 0.2f)
-        if (ambientTimer > AMBIENT_INTERVAL) {
-            ambientTimer = 0f
+        while (ambientTimer > AMBIENT_INTERVAL) {
+            ambientTimer -= AMBIENT_INTERVAL
             spawnShape(
                 x = 0.08f + rng.nextFloat() * 0.84f,
                 vy = 0.25f + rng.nextFloat() * 0.2f,
@@ -1562,9 +1552,8 @@ private class GlowEngine {
 // Helpers
 // =============================================================================================
 
-/** Same log spacing as the analyzer (30 Hz … 14 kHz). */
 private fun synthCenterHz(i: Int): Float =
-    30f * (14_000f / 30f).pow((i + 0.5f) / SRC_BANDS)
+    30f * (SYNTH_TOP_HZ / 30f).pow((i + 0.5f) / SRC_BANDS)
 
 /** Cyclic palette lookup: t wraps around, neighbors are blended. */
 private fun samplePalette(colors: List<Color>, t: Float): Color {

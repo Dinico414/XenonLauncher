@@ -17,6 +17,11 @@
     <string name="hardware_keyboard_only_description">Option ignorieren, wenn die Bildschirmtastatur benutzt wird.</string>
     <string name="blur_effect">Weichzeichner-Effekt</string>
     <string name="enable_glass_haze">Aktiviere Milchglass Effekt.</string>
+    <string name="glass_opacity">Glasklarheit</string>
+    <string name="glass_opacity_description">Wie stark die App-Übersicht das Hintergrundbild überdeckt.</string>
+    <string name="glass_opacity_description_blur_off">Wirkt nicht, solange der Weichzeichner-Effekt aus ist.</string>
+    <string name="glass_opacity_value">%1$d%%</string>
+    <string name="glass_opacity_value_default">(Standard) %1$d%%</string>
     <string name="theme">Theme</string>
     <string name="blacked_out">Ausgeschwärzt</string>
     <string name="blacked_out_description">Dunkelt Nachtmodus noch mehr ab.</string>
@@ -431,4 +436,16 @@
     <string name="shortcut_unavailable">Diese Verknüpfung ist nicht mehr verfügbar.</string>
     <string name="remove_shortcut">Aus App-Liste entfernen</string>
     <string name="shortcut_removed">Verknüpfung entfernt.</string>
+    <!-- Manual foreground colours -->
+    <string name="foreground_colors">Vordergrundfarben</string>
+    <string name="foreground_colors_description">Wähle Text- und Symbolfarbe für jeden Bereich des Launchers, pro Gerätehaltung.</string>
+    <string name="foreground_status_bar">Statusleiste</string>
+    <string name="foreground_event">Auf einen Blick</string>
+    <string name="foreground_content">Benachrichtigungen und Dock</string>
+    <string name="foreground_auto">Auto</string>
+    <string name="foreground_dark">Dunkel</string>
+    <string name="foreground_light">Hell</string>
+    <string name="foreground_orientation_portrait">Hochformat</string>
+    <string name="foreground_orientation_landscape">Querformat</string>
+    <string name="foreground_confirm">Fertig</string>
 </resources>

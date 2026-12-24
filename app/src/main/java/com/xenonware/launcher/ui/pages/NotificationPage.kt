@@ -125,12 +125,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -150,6 +154,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -284,6 +289,7 @@ fun NotificationPage(
     hazeState: HazeState?,
     blurSetting: Boolean,
     wallpaperDarkIcons: Boolean = false,
+    headerDarkIcons: Boolean = wallpaperDarkIcons,
     onDismissNotification: (String) -> Unit,
     onDismissAllNotifications: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -466,6 +472,20 @@ fun NotificationPage(
     val notifColumnWeight = androidx.compose.ui.util.lerp(1f, fullscreenTabReserve, glanceExpandProgress)
 
     val portraitLauncherWeight = androidx.compose.ui.util.lerp(0.28f, 1f, glanceExpandProgress)
+
+    val glanceClockRow = if (isLandscape) 24.dp else 20.dp
+    val glanceGap = if (isLandscape) MediumSpacing else SmallSpacing
+    val glanceWeatherBlock = if (isLandscape) 80.dp else 60.dp
+
+    val glanceListenerBlock = if (calendarEvents.isEmpty()) 0.dp else glanceWeatherBlock + SmallPadding
+    val glanceCollapsedHeight = glanceClockRow + glanceGap + glanceWeatherBlock + glanceListenerBlock
+
+    val glanceColumnRoom = LocalConfiguration.current.screenHeightDp.dp - dockAreaHeight
+
+    val glanceTopPadding = LargestPadding
+    val glanceWeightHeight = (glanceColumnRoom * (0.28f / (0.28f + 1f))) - glanceTopPadding
+
+    val glanceCollapsedFits = glanceWeightHeight >= glanceCollapsedHeight
 
     val portraitPinButtonNudge: Dp = run {
         val tabsReserveFraction = if (notificationCount > 0 && glanceHidesNotifications) {
@@ -714,6 +734,7 @@ fun NotificationPage(
                                 stopwatches = stopwatches,
                                 weatherState = weatherState,
                                 isWallpaperDark = wallpaperDarkIcons,
+                                headerIsWallpaperDark = headerDarkIcons,
                                 expanded = eventListShown,
                                 pinModeActive = pinModeActive,
                                 onExpandedChange = { if (!pinModeActive) isGlanceExpanded = it },
@@ -809,7 +830,16 @@ fun NotificationPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(portraitLauncherWeight)
+                            .then(
+                                when {
+                                    eventListShown || pinModeActive ->
+                                        Modifier.weight(portraitLauncherWeight)
+                                    !glanceCollapsedFits ->
+                                        Modifier.height(glanceCollapsedHeight + glanceTopPadding)
+
+                                    else -> Modifier.weight(portraitLauncherWeight)
+                                }
+                            )
                             .zIndex(1f)
                             .then(wholeScreenOffset)
                             .padding(horizontal = ExtraLargerPadding)
@@ -858,6 +888,7 @@ fun NotificationPage(
                                 stopwatches = stopwatches,
                                 weatherState = weatherState,
                                 isWallpaperDark = wallpaperDarkIcons,
+                                headerIsWallpaperDark = headerDarkIcons,
                                 expanded = eventListShown,
                                 pinModeActive = pinModeActive,
                                 eventListState = portraitEventListState,
@@ -873,7 +904,7 @@ fun NotificationPage(
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     dropDownOffset = atAGlanceSectionPos + Offset(100f, 100f)
                                     showAtAGlanceMenu = true
-                                }
+                                },
                             )
                         }
 
@@ -1263,6 +1294,48 @@ private fun Modifier.verticalEdgeFade(fade: Dp): Modifier = this
 private fun Modifier.retainGlyph(hazeState: HazeState?): Modifier =
     if (hazeState == null) this else this.hazeSource(hazeState)
 
+private fun notificationGlyphShadow(): Shadow = Shadow(
+    color = GlyphShadowColor,
+    offset = Offset(0f, 1f),
+    blurRadius = 6f
+)
+
+private val GlyphShadowColor = Color.Black.copy(alpha = 0.5f)
+
+@Composable
+private fun IconWithGlyphShadow(
+    imageVector: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+    blur: Dp = 3.dp,
+) {
+    val haloFilter = remember { ColorFilter.tint(GlyphShadowColor, BlendMode.SrcIn) }
+    Box(contentAlignment = Alignment.Center) {
+        GLYPH_SHADOW_OFFSETS.forEach { (x, y) ->
+            Icon(
+                imageVector = imageVector,
+                contentDescription = null,
+                tint = Color.Unspecified,
+                modifier = modifier
+                    .offset(x = x, y = y)
+                    .graphicsLayer {
+                        colorFilter = haloFilter
+                        renderEffect = BlurEffect(blur.toPx(), blur.toPx())
+                    }
+            )
+        }
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = modifier
+        )
+    }
+}
+
+private val GLYPH_SHADOW_OFFSETS = listOf(0.dp to 1.dp, 1.dp to 1.dp)
+
 @Composable
 private fun EmptyNotificationsState(
     indicatorType: Int,
@@ -1270,6 +1343,7 @@ private fun EmptyNotificationsState(
     baseColor: Color,
     hazeState: HazeState? = null
 ) {
+    val glyphShadow = remember { notificationGlyphShadow() }
     val emptyIcon = when (indicatorType) {
         1 -> Icons.Rounded.Check
         2 -> Icons.Rounded.EmojiEvents
@@ -1291,21 +1365,21 @@ private fun EmptyNotificationsState(
             verticalArrangement = Arrangement.spacedBy(LargeMediumSpacer)
         ) {
             if (emptyIcon != null) {
-                Icon(
+                IconWithGlyphShadow(
                     imageVector = emptyIcon,
-                    contentDescription = null,
-                    tint = baseColor.copy(alpha = 0.8f),
+                    tint = baseColor,
                     modifier = Modifier.size(HugerSpacing)
                 )
             }
             if (emptyMessage.isNotEmpty()) {
                 Text(
                     text = emptyMessage,
-                    color = baseColor.copy(alpha = 0.8f),
+                    color = baseColor,
                     fontSize = 18.sp,
                     fontFamily = mainFontFamily,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
+                    style = TextStyle(shadow = glyphShadow),
                     modifier = Modifier.basicMarquee()
                 )
             }
@@ -1320,11 +1394,10 @@ private fun NotificationSummaryState(
     baseColor: Color,
     hazeState: HazeState? = null
 ) {
-    // See EmptyNotificationsState: the caller supplies the width, so the badge stays horizontally
-    // centred in both layouts instead of resolving against the parent's intrinsic width.
     val allMuted = remember(notifications) {
         notifications.isNotEmpty() && notifications.all { it.isMuted }
     }
+    val glyphShadow = remember { notificationGlyphShadow() }
     Box(
         modifier = Modifier
             .fillMaxHeight()
@@ -1335,18 +1408,18 @@ private fun NotificationSummaryState(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(LargeMediumSpacer)
         ) {
-            Icon(
+            IconWithGlyphShadow(
                 imageVector = if (allMuted) Icons.Rounded.NotificationsOff else Icons.Rounded.NotificationsActive,
-                contentDescription = null,
-                tint = baseColor.copy(alpha = 0.8f),
+                tint = baseColor,
                 modifier = Modifier.size(HugerSpacing)
             )
             Text(
                 text = if (allMuted) stringResource(string.notification_message_no_notification) else pluralStringResource(com.xenonware.launcher.R.plurals.notification_count, notificationCount, notificationCount),
-                color = baseColor.copy(alpha = 0.8f),
+                color = baseColor,
                 fontSize = 18.sp,
                 fontFamily = mainFontFamily,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                style = TextStyle(shadow = glyphShadow)
             )
         }
     }
@@ -1598,13 +1671,14 @@ fun AtAGlance(
     stopwatches: List<LauncherNotification>,
     weatherState: WeatherState,
     isWallpaperDark: Boolean = false,
+    headerIsWallpaperDark: Boolean = isWallpaperDark,
     onLongClick: (() -> Unit)? = null,
     expanded: Boolean = false,
     pinModeActive: Boolean = false,
     eventListState: LazyListState = rememberLazyListState(),
     onExpandedChange: (Boolean) -> Unit = {},
 ) {
-    val baseColor = if (isWallpaperDark) Color.Black else Color.White
+    val headerColor = if (headerIsWallpaperDark) Color.Black else Color.White
     val clockScale = sanitizeClockSizeScale(clockSizeScale)
     val dateFontSize = if (isLandscape) 18.sp else 16.sp
 
@@ -1662,7 +1736,7 @@ fun AtAGlance(
 
     BoxWithConstraints(
         modifier = modifier
-            .fillMaxHeight()
+            .fillMaxWidth()
             .then(
                 if (expanded || calendarEvents.size + 1 <= 1) {
                     Modifier
@@ -1695,6 +1769,10 @@ fun AtAGlance(
     ) {
         val useUnpinnedPortraitLayout = !isLandscape && !pinModeActive
         val useLatchedRowLift = !useUnpinnedPortraitLayout
+        var weatherBlockHeightPx by remember(density) {
+            mutableIntStateOf(with(density) { pageHeight.toPx().roundToInt() })
+        }
+        var eventListenerHeightPx by remember(density) { mutableIntStateOf(0) }
 
         val currentHeightPx = with(density) { maxHeight.roundToPx() }
         SideEffect {
@@ -1746,7 +1824,7 @@ fun AtAGlance(
                             fontSize = dateFontSize * clockScale,
                             fontFamily = clockFont.family(),
                             fontWeight = FontWeight.Bold,
-                            color = baseColor.copy(alpha = 0.95f),
+                            color = headerColor.copy(alpha = 0.95f),
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier.alignByBaseline()
@@ -1755,7 +1833,7 @@ fun AtAGlance(
                             text = " · ",
                             fontSize = dateFontSize,
                             fontWeight = FontWeight.Medium,
-                            color = baseColor.copy(alpha = 0.7f),
+                            color = headerColor.copy(alpha = 0.7f),
                             maxLines = 1,
                             modifier = Modifier.alignByBaseline()
                         )
@@ -1764,7 +1842,7 @@ fun AtAGlance(
                         text = currentDate,
                         fontSize = dateFontSize,
                         fontWeight = FontWeight.Medium,
-                        color = baseColor.copy(alpha = 0.7f),
+                        color = headerColor.copy(alpha = 0.7f),
                         maxLines = 1,
                         modifier = Modifier.alignByBaseline()
                     )
@@ -1775,7 +1853,8 @@ fun AtAGlance(
                     stopwatches = stopwatches,
                     nextAlarm = nextAlarm,
                     fontSize = dateFontSize,
-                    isWallpaperDark = isWallpaperDark
+                    // Same band as the rest of the header, not the body underneath it.
+                    isWallpaperDark = headerIsWallpaperDark
                 )
             }
 
@@ -1795,11 +1874,12 @@ fun AtAGlance(
             ) { showList ->
                 if (showList) {
                     GlanceEventList(
+                        modifier = Modifier.onSizeChanged { eventListenerHeightPx = it.height },
                         calendarEvents = calendarEvents,
                         availableCalendars = availableCalendars,
                         weatherState = weatherState,
                         timeFormatter = timeFormatter,
-                        baseColor = baseColor,
+                        baseColor = headerColor,
                         titleFontSize = dateFontSize,
                         subtitleFontSize = subtitleFontSize,
                         onPick = { page ->
@@ -1814,15 +1894,17 @@ fun AtAGlance(
                     )
                 } else {
                     if (calendarEvents.isEmpty()) {
-                        Text(
-                            text = stringResource(string.no_upcoming_events),
-                            fontSize = eventTitleFontSize,
-                            fontWeight = FontWeight.Bold,
-                            color = baseColor,
-                            modifier = Modifier
-                                .height(pageHeight)
-                                .wrapContentHeight(Alignment.CenterVertically)
-                                .onSizeChanged { compactContentHeightPx = it.height }
+                        WeatherBlock(
+                            weatherState = weatherState,
+                            mode = weatherViewMode,
+                            isDay = isDay,
+                            titleFontSize = eventTitleFontSize,
+                            subtitleFontSize = subtitleFontSize,
+                            baseColor = headerColor,
+                            modifier = Modifier.onSizeChanged {
+                                weatherBlockHeightPx = it.height
+                                compactContentHeightPx = it.height
+                            }
                         )
                     } else {
                         Row(
@@ -1856,14 +1938,16 @@ fun AtAGlance(
                                             isDay = isDay,
                                             titleFontSize = eventTitleFontSize,
                                             subtitleFontSize = subtitleFontSize,
-                                            baseColor = baseColor,
-                                            modifier = Modifier.clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                                onClick = {
-                                                    weatherViewMode = if (weatherViewMode == WeatherViewMode.NOW) WeatherViewMode.TODAY else WeatherViewMode.NOW
-                                                }
-                                            ),
+                                            baseColor = headerColor,
+                                            modifier = Modifier
+                                                .onSizeChanged { weatherBlockHeightPx = it.height }
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClick = {
+                                                        weatherViewMode = if (weatherViewMode == WeatherViewMode.NOW) WeatherViewMode.TODAY else WeatherViewMode.NOW
+                                                    }
+                                                ),
                                             trailingContent = {
                                                 Spacer(
                                                     modifier = Modifier
@@ -1913,7 +1997,7 @@ fun AtAGlance(
                                         val pillColor = if (event.color != null && event.color != 0) {
                                             Color(event.color)
                                         } else {
-                                            calInfo?.color?.let { Color(it) } ?: baseColor.copy(alpha = 0.5f)
+                                            calInfo?.color?.let { Color(it) } ?: headerColor.copy(alpha = 0.5f)
                                         }
 
                                         Box(
@@ -1932,7 +2016,7 @@ fun AtAGlance(
                                                 text = event.title,
                                                 fontSize = eventTitleFontSize,
                                                 fontWeight = FontWeight.Bold,
-                                                color = baseColor
+                                                color = headerColor
                                             )
                                             val todayLabel = stringResource(string.today)
                                             val tomorrowLabel = stringResource(string.tomorrow)
@@ -1943,7 +2027,7 @@ fun AtAGlance(
                                             Text(
                                                 text = timeText,
                                                 fontSize = subtitleFontSize,
-                                                color = baseColor.copy(alpha = 0.7f)
+                                                color = headerColor.copy(alpha = 0.7f)
                                             )
                                         }
                                     }
@@ -1970,7 +2054,7 @@ fun AtAGlance(
                                     Icon(
                                         imageVector = Icons.Rounded.KeyboardArrowUp,
                                         contentDescription = stringResource(string.scroll_up),
-                                        tint = if (pagerState.currentPage > 0) baseColor.copy(alpha = 0.5f) else baseColor.copy(alpha = 0.15f),
+                                        tint = if (pagerState.currentPage > 0) headerColor.copy(alpha = 0.5f) else headerColor.copy(alpha = 0.15f),
                                         modifier = Modifier
                                             .size(ExtraLargerSpacing)
                                             .combinedClickable(
@@ -1995,8 +2079,8 @@ fun AtAGlance(
                                             StatusCounters(
                                                 notificationCount = 0,
                                                 calendarEventCount = calendarEvents.size,
-                                                calendarColor = baseColor.copy(alpha = 0.7f),
-                                                calendarTextColor = if (isWallpaperDark) Color.White else Color.Black,
+                                                calendarColor = headerColor.copy(alpha = 0.7f),
+                                                calendarTextColor = if (headerIsWallpaperDark) Color.White else Color.Black,
                                                 modifier = Modifier.padding(bottom = SmallPadding)
                                             )
                                         } else {
@@ -2006,7 +2090,7 @@ fun AtAGlance(
                                             ) {
                                                 Text(
                                                     text = "${pagerState.currentPage}/${calendarEvents.size}",
-                                                    color = baseColor.copy(alpha = 0.5f),
+                                                    color = headerColor.copy(alpha = 0.5f),
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     fontFamily = mainFontFamily
@@ -2018,7 +2102,7 @@ fun AtAGlance(
                                     Icon(
                                         imageVector = Icons.Rounded.KeyboardArrowDown,
                                         contentDescription = stringResource(string.scroll_down),
-                                        tint = if (pagerState.currentPage < calendarEvents.size) baseColor.copy(alpha = 0.5f) else baseColor.copy(alpha = 0.15f),
+                                        tint = if (pagerState.currentPage < calendarEvents.size) headerColor.copy(alpha = 0.5f) else headerColor.copy(alpha = 0.15f),
                                         modifier = Modifier
                                             .size(ExtraLargerSpacing)
                                             .combinedClickable(

@@ -18,6 +18,11 @@
     <string name="hardware_keyboard_only_description">Ignore this option while the on-screen keyboard is being used.</string>
     <string name="blur_effect">Blur Effect</string>
     <string name="enable_glass_haze">Enable frosted glass effect.</string>
+    <string name="glass_opacity">Glass Opacity</string>
+    <string name="glass_opacity_description">How strongly the app drawer covers the wallpaper behind it.</string>
+    <string name="glass_opacity_description_blur_off">Has no effect while the blur effect is off.</string>
+    <string name="glass_opacity_value">%1$d%%</string>
+    <string name="glass_opacity_value_default">(default) %1$d%%</string>
     <string name="theme">Theme</string>
     <string name="blacked_out">Blacked out</string>
     <string name="blacked_out_description">Make Dark mode even darker.</string>
@@ -438,4 +443,16 @@
     <string name="shortcut_unavailable">This shortcut is no longer available.</string>
     <string name="remove_shortcut">Remove from app list</string>
     <string name="shortcut_removed">Shortcut removed.</string>
+    <!-- Manual foreground colours -->
+    <string name="foreground_colors">Foreground colours</string>
+    <string name="foreground_colors_description">Choose the text and icon colour for each part of the launcher, per device posture.</string>
+    <string name="foreground_status_bar">Status bar</string>
+    <string name="foreground_event">At a Glance</string>
+    <string name="foreground_content">Notifications and dock</string>
+    <string name="foreground_auto">Auto</string>
+    <string name="foreground_dark">Dark</string>
+    <string name="foreground_light">Light</string>
+    <string name="foreground_orientation_portrait">Portrait</string>
+    <string name="foreground_orientation_landscape">Landscape</string>
+    <string name="foreground_confirm">Done</string>
 </resources>

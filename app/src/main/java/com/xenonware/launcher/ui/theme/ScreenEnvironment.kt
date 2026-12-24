@@ -70,8 +70,11 @@ fun ScreenEnvironment(
                 val systemUiController = rememberSystemUiController()
                 val view = LocalView.current
 
-                val darkIconsForSystemBars =
-                    !isCoverMode && !appIsDarkTheme
+                val darkIconsForSystemBars = when {
+                    isCoverMode -> false
+                    statusBarDarkIconsOverride != null -> statusBarDarkIconsOverride
+                    else -> !appIsDarkTheme
+                }
 
                 if (!view.isInEditMode) {
                     SideEffect {

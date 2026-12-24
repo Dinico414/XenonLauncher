@@ -4,14 +4,18 @@ import android.annotation.SuppressLint
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.app.WallpaperManager.getInstance
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.util.Log
 import android.view.WindowManager.LayoutParams
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -42,6 +46,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -72,7 +77,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -87,6 +91,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import androidx.core.view.WindowCompat.setDecorFitsSystemWindows
 import com.xenon.mylibrary.res.AnimatedGradientBackground
 import com.xenon.mylibrary.res.XenonSnackbar
@@ -120,17 +126,22 @@ import com.xenonware.launcher.ui.res.dock.DockPill
 import com.xenonware.launcher.ui.res.dock.openNotifications
 import com.xenonware.launcher.ui.theme.ScreenEnvironment
 import com.xenonware.launcher.util.AppDrawerGridSize
+import com.xenonware.launcher.util.ColorUtils
 import com.xenonware.launcher.util.DragHandler
 import com.xenonware.launcher.util.FontAxes
 import com.xenonware.launcher.util.FontType
 import com.xenonware.launcher.util.LocalDragDropState
+import com.xenonware.launcher.util.MeasuredBrightness
 import com.xenonware.launcher.util.PerfLog
 import com.xenonware.launcher.util.WidgetConfig
 import com.xenonware.launcher.util.WidgetHostHolder
 import com.xenonware.launcher.util.WindowBlurBehind
 import com.xenonware.launcher.util.createCustomFontFamily
+import com.xenonware.launcher.util.glassContainerColor
 import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.rememberBlurAvailable
+import com.xenonware.launcher.util.rememberDevicePosture
+import com.xenonware.launcher.util.rememberResolvedForeground
 import com.xenonware.launcher.util.rememberWidgetHost
 import com.xenonware.launcher.util.subFontFamily
 import com.xenonware.launcher.viewmodel.CalendarEvent
@@ -200,7 +211,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-            android.util.Log.d(
+            Log.d(
                 "XenonKeys",
                 "action=${event.action} keyCode=${event.keyCode} " +
                     "scanCode=${event.scanCode} deviceId=${event.deviceId} " +
@@ -323,6 +334,12 @@ class MainActivity : ComponentActivity() {
                 currentPagerPage = realPage(pagerState.currentPage) ?: homePageIndex
             }
 
+            LaunchedEffect(pagerState.settledPage, screenCount) {
+                if (screenCount <= 0) return@LaunchedEffect
+                val settled = pages[pagerState.settledPage.mod(screenCount)]
+                viewModel.setMediaPageVisible(settled == HomePage.Media)
+            }
+
             LaunchedEffect(pagerState.settledPage, infiniteScroll) {
                 if (infiniteScroll) pageBeforeLoop = pagerState.settledPage.mod(screenCount)
             }
@@ -435,7 +452,9 @@ class MainActivity : ComponentActivity() {
                 onDispose { homeKeyHandler = null }
             }
 
-            val wallpaperDarkIcons = rememberWallpaperDarkIcons()
+            val wallpaperBrightness = rememberWallpaperBrightness()
+            val statusBarWallpaperDark = wallpaperBrightness.statusBar
+            val wallpaperDarkIcons = wallpaperBrightness.content
 
             val relativePage: () -> Float = rememberVirtualPagePosition(
                 currentPage = { pagerState.currentPage },
@@ -452,25 +471,21 @@ class MainActivity : ComponentActivity() {
                     else -> isSystemInDarkTheme()
                 }
             }
+            val posture = rememberDevicePosture()
+            val resolvedForeground = rememberResolvedForeground(
+                preferences = sharedPreferenceManager,
+                posture = posture,
+                measured = MeasuredBrightness(
+                    statusBarIsLight = statusBarWallpaperDark,
+                    eventIsLight = statusBarWallpaperDark,
+                    contentIsLight = wallpaperDarkIcons,
+                ),
+            )
 
-            val statusBarDarkIcons by remember(appIsDarkTheme, wallpaperDarkIcons) {
+            val statusBarDarkIcons by remember(resolvedForeground) {
                 derivedStateOf {
-                    if (isAppDrawerVisible) {
-                        wallpaperDarkIcons
-                    } else {
-                        val pageOffset = relativePage()
-                        val mediaDarkIcons = !appIsDarkTheme
-
-                        if (pageOffset < 1f) {
-                            if (mediaDarkIcons == wallpaperDarkIcons) {
-                                mediaDarkIcons
-                            } else {
-                                if (pageOffset < 0.5f) mediaDarkIcons else wallpaperDarkIcons
-                            }
-                        } else {
-                            wallpaperDarkIcons
-                        }
-                    }
+                    val nearMediaPage = !isAppDrawerVisible && relativePage() < 0.5f
+                    !nearMediaPage && resolvedForeground.darkStatusBarIcons
                 }
             }
 
@@ -549,6 +564,7 @@ class MainActivity : ComponentActivity() {
                 val dockSafeDrawImeHardwareKeyboardOnly by viewModel.dockSafeDrawImeHardwareKeyboardOnly.collectAsState()
                 val configShortcutType by viewModel.configShortcutType.collectAsState()
                 val blurSetting by viewModel.blurEnabled.collectAsState()
+                val glassOpacity by viewModel.glassOpacity.collectAsState()
                 val showClockAtAGlance by viewModel.showClockAtAGlance.collectAsState()
                 val hideAtAGlance by viewModel.hideAtAGlance.collectAsState()
                 val pinEventList by viewModel.pinEventList.collectAsState()
@@ -611,6 +627,7 @@ class MainActivity : ComponentActivity() {
                     dockSafeDrawImeHardwareKeyboardOnly = dockSafeDrawImeHardwareKeyboardOnly,
                     configShortcutType = configShortcutType,
                     blurSetting = blurSetting,
+                    glassOpacity = glassOpacity,
                     showClockAtAGlance = showClockAtAGlance,
                     hideAtAGlance = hideAtAGlance,
                     pinEventList = pinEventList,
@@ -632,7 +649,8 @@ class MainActivity : ComponentActivity() {
                     notificationMessageType = notificationMessageType,
                     appLabelsEnabled = appLabelsEnabled,
                     isDarkTheme = appIsDarkTheme,
-                    wallpaperDarkIcons = wallpaperDarkIcons,
+                    wallpaperDarkIcons = resolvedForeground.darkContentForeground,
+                    eventDarkForeground = resolvedForeground.darkEventForeground,
                     isAppDrawerVisible = isAppDrawerVisible,
                     onAppDrawerVisibilityChange = { viewModel.setAppDrawerVisible(it) },
                     onSearchActiveChange = { searchActiveInDrawer = it },
@@ -713,7 +731,6 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshPageRegistry()
         viewModel.loadAvailableCalendars()
         viewModel.loadCalendarEvents()
-        // Picks up a just-granted usage access and re-ranks suggestions for the current hour.
         viewModel.refreshSuggestions()
 
         themePreferenceState = sharedPreferenceManager.theme
@@ -734,21 +751,101 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+data class WallpaperBrightness(
+    val statusBar: Boolean,
+    val content: Boolean,
+    val sidePanel: Boolean = content,
+)
+
 @Composable
-fun rememberWallpaperDarkIcons(): Boolean {
+fun rememberWallpaperBrightness(): WallpaperBrightness {
     val context = LocalContext.current
+    val resources = LocalContext.current.resources
     val wallpaperManager = remember { getInstance(context) }
-    var darkIcons by remember { mutableStateOf(false) }
+    val configuration = LocalConfiguration.current
+    val metrics = LocalWindowInfo.current
+    val statusBarHeightPx = with(LocalDensity.current) {
+        WindowInsets.statusBars.getTop(this).toFloat()
+    }
+    var brightness by remember { mutableStateOf(WallpaperBrightness(
+        statusBar = false,
+        content = false
+    )) }
 
-    DisposableEffect(wallpaperManager) {
+    DisposableEffect(wallpaperManager, configuration, metrics.containerSize, statusBarHeightPx) {
+        var hintSaysDarkText = false
+
+        fun apply() {
+            val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val screenWidthPx = metrics.containerSize.width.takeIf { it > 0 }
+                ?: resources.displayMetrics.widthPixels
+            val screenHeightPx = metrics.containerSize.height.takeIf { it > 0 }
+                ?: resources.displayMetrics.heightPixels
+
+            val barHeight = statusBarHeightPx
+                .takeIf { it > 0f }
+                ?: (screenHeightPx * 0.04f)
+
+            val measuredStatusBar = isWallpaperLight(
+                context,
+                WallpaperRect(
+                    left = 0f,
+                    top = 0f,
+                    right = screenWidthPx.toFloat(),
+                    bottom = barHeight,
+                    screenWidth = screenWidthPx,
+                    screenHeight = screenHeightPx,
+                )
+            )
+            val measuredContent = isWallpaperLight(
+                context,
+                WallpaperRect(
+                    left = if (landscape) screenWidthPx / 2f else 0f,
+                    top = barHeight,
+                    right = screenWidthPx.toFloat(),
+                    bottom = screenHeightPx.toFloat(),
+                    screenWidth = screenWidthPx,
+                    screenHeight = screenHeightPx,
+                )
+            )
+            val measuredSide = if (landscape) {
+                isWallpaperLight(
+                    context,
+                    WallpaperRect(
+                        left = 0f,
+                        top = barHeight,
+                        right = screenWidthPx / 2f,
+                        bottom = screenHeightPx.toFloat(),
+                        screenWidth = screenWidthPx,
+                        screenHeight = screenHeightPx,
+                    )
+                )
+            } else {
+                measuredContent
+            }
+
+            brightness = WallpaperBrightness(
+                statusBar = hintSaysDarkText || measuredStatusBar,
+                content = hintSaysDarkText || measuredContent,
+                sidePanel = hintSaysDarkText || measuredSide
+            )
+            Log.d(
+                "WallpaperDarkIcons",
+                "landscape=$landscape bar=${barHeight.toInt()}px of ${screenHeightPx}px " +
+                    "statusBar=$measuredStatusBar content=$measuredContent side=$measuredSide"
+            )
+        }
+
         val listener = WallpaperManager.OnColorsChangedListener { colors, _ ->
-            darkIcons = (colors?.colorHints?.and(WallpaperColors.HINT_SUPPORTS_DARK_TEXT)) != 0
+            hintSaysDarkText =
+                colors?.colorHints?.let { (it and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0 } == true
+            apply()
         }
 
-        val colors = wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-        if (colors != null) {
-            darkIcons = (colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0
-        }
+        hintSaysDarkText = wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+            ?.colorHints
+            ?.let { (it and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0 } == true
+        apply()
         wallpaperManager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
 
         onDispose {
@@ -756,8 +853,67 @@ fun rememberWallpaperDarkIcons(): Boolean {
         }
     }
 
-    return darkIcons
+    return brightness
 }
+
+private data class WallpaperRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val screenWidth: Int,
+    val screenHeight: Int,
+)
+
+private fun isWallpaperLight(context: Context, rect: WallpaperRect): Boolean {
+    val drawable = runCatching { getInstance(context).drawable }.getOrNull()
+        ?: return false
+    val source = runCatching {
+        val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: LUMINANCE_SAMPLE_SIZE
+        val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: LUMINANCE_SAMPLE_SIZE
+        createBitmap(width, height).also { bitmap ->
+            Canvas(bitmap).drawDrawable(drawable, width, height)
+        }
+    }.getOrNull() ?: return false
+
+    return runCatching {
+        val sample = source.scale(LUMINANCE_SAMPLE_SIZE, LUMINANCE_SAMPLE_SIZE)
+        try {
+            fun band(fromPx: Float, toPx: Float, sizePx: Int): Pair<Int, Int> {
+                val start = (fromPx / sizePx * LUMINANCE_SAMPLE_SIZE).toInt()
+                    .coerceIn(0, LUMINANCE_SAMPLE_SIZE - 1)
+                val end = (toPx / sizePx * LUMINANCE_SAMPLE_SIZE).toInt()
+                    .coerceIn(start + 1, LUMINANCE_SAMPLE_SIZE)
+                return start to end
+            }
+
+            val (left, right) = band(rect.left, rect.right, rect.screenWidth)
+            val (top, bottom) = band(rect.top, rect.bottom, rect.screenHeight)
+
+            var total = 0.0
+            var count = 0
+            val row = IntArray(right - left)
+            for (y in top until bottom) {
+                sample.getPixels(row, 0, row.size, left, y, row.size, 1)
+                for (pixel in row) {
+                    total += ColorUtils.calculateLuminance(Color(pixel))
+                    count++
+                }
+            }
+            count > 0 && (total / count) > 0.5
+        } finally {
+            if (sample !== source) sample.recycle()
+            source.recycle()
+        }
+    }.getOrDefault(false)
+}
+
+private fun Canvas.drawDrawable(drawable: Drawable, width: Int, height: Int) {
+    drawable.setBounds(0, 0, width, height)
+    drawable.draw(this)
+}
+
+private const val LUMINANCE_SAMPLE_SIZE = 16
 
 @Composable
 fun LauncherScreen(
@@ -790,6 +946,7 @@ fun LauncherScreen(
     dockSafeDrawImeHardwareKeyboardOnly: Boolean = false,
     configShortcutType: LauncherViewModel.ShortcutType?,
     blurSetting: Boolean,
+    glassOpacity: Float,
     showClockAtAGlance: Boolean,
     hideAtAGlance: Boolean,
     pinEventList: Boolean,
@@ -801,6 +958,7 @@ fun LauncherScreen(
     appLabelsEnabled: Boolean,
     isDarkTheme: Boolean,
     wallpaperDarkIcons: Boolean,
+    eventDarkForeground: Boolean,
     isAppDrawerVisible: Boolean,
     onAppDrawerVisibilityChange: (Boolean) -> Unit,
     onSearchActiveChange: (Boolean) -> Unit,
@@ -826,7 +984,7 @@ fun LauncherScreen(
     hideActionButton: Boolean = false,
     moveWebSearch: Boolean = false,
     showBootWelcome: Boolean = false,
-    onBootWelcomeFinished: () -> Unit = {}
+    onBootWelcomeFinished: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     val windowInfo = LocalWindowInfo.current
@@ -842,8 +1000,6 @@ fun LauncherScreen(
     val appDrawerIsWideScreen = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.width.toDp() >= 640.dp
     }
-    // MainActivity now declares configChanges in the manifest, so rotation / PiP no longer recreate
-    // the activity and this state survives a configuration change on its own.
     var appToEdit by remember { mutableStateOf<AppInfo?>(null) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -871,8 +1027,7 @@ fun LauncherScreen(
             onAppDrawerVisibilityChange(false)
         } else {
             val current = pagerState.currentPage
-            val home = homePageIndex
-            val target = if (infiniteScroll) current - current.mod(pages.size) + home else home
+            val target = if (infiniteScroll) current - current.mod(pages.size) + homePageIndex else homePageIndex
             if (target != current) {
                 scope.launch {
                     if (kotlin.math.abs(target - current) > MAX_ANIMATED_PAGE_JUMP) {
@@ -929,14 +1084,6 @@ fun LauncherScreen(
         }
     }
 
-    // An open dialog hazes the screen underneath instead of hiding it: the drawer has to stay
-    // recognizable behind the sheet, the way it did before the haze backdrop existed.
-    //
-    // The content is blurred in place, not overlaid with a blurred copy. A haze effect draws a
-    // translucent blurred image *on top of* the still-sharp original, so the sharp edges bleed
-    // through and it reads as a smear; hiding the original was the only way to fix that, and
-    // that is what made the drawer disappear. Modifier.blur blurs what is actually on screen,
-    // so the drawer stays visible and genuinely hazed.
     val isAnyHazeDialogOpen = appToEdit != null || showGridSizeDialog
     val dialogBlurProgress by animateFloatAsState(
         targetValue = if (isAnyHazeDialogOpen) 1f else 0f,
@@ -963,9 +1110,6 @@ fun LauncherScreen(
             isSearchActiveInDrawer = false
             onSearchActiveChange(false)
             closeSearchTrigger = 0
-            // Do NOT clear appToEdit here. This effect runs when the drawer closes, and the app
-            // menu closes the drawer before opening the edit dialog, so clearing it here wiped the
-            // dialog the user had just asked for. A dialog is dismissed by its own onDismiss.
         }
     }
 
@@ -976,9 +1120,6 @@ fun LauncherScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    // The dialogs are hosted outside this layer, so this is what hazes the
-                    // drawer behind them. The pager pages already blur themselves through
-                    // appDrawerBlurProgress; this adds the dialog's own step on top of it.
                     .then(
                         if (blurAvailable && dialogBlurProgress > 0f) {
                             Modifier.blur(radius = (20 * dialogBlurProgress).dp)
@@ -1034,6 +1175,7 @@ fun LauncherScreen(
                                         isDockVisible = !isDockHiddenByMediaPage,
                                         dockSizeScale = dockSizeScale,
                                         isVisible = isCurrent,
+                                        audioAnalyzer = viewModel.audioAnalyzer,
                                         onOpenSettings = { viewModel.openNotificationAccessSettings() },
                                         onTogglePlayPause = { viewModel.togglePlayPause() },
                                         onSkipNext = { viewModel.skipNext() },
@@ -1060,6 +1202,7 @@ fun LauncherScreen(
                                         hazeState = hazeState,
                                         blurSetting = blurSetting,
                                         wallpaperDarkIcons = wallpaperDarkIcons,
+                                        headerDarkIcons = eventDarkForeground,
                                         onDismissNotification = { viewModel.dismissNotification(it) },
                                         onDismissAllNotifications = { viewModel.dismissAllNotifications() },
                                         onOpenSettings = onOpenSettings,
@@ -1097,8 +1240,11 @@ fun LauncherScreen(
                             suggestedApps = suggestedApps,
                             keyDispatcher = keyDispatcher,
                             containerColor = if (blurAvailable) {
-                                val lerp = if (isDarkTheme) 0.5f else 0.15f
-                                lerp(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.2f), lerp)
+                                glassContainerColor(
+                                    surface = MaterialTheme.colorScheme.surface,
+                                    opacity = glassOpacity,
+                                    isDarkTheme = isDarkTheme
+                                )
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainerHighest
                             },

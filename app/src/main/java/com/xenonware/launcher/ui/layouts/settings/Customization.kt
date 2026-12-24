@@ -36,12 +36,16 @@ import com.xenonware.launcher.pages.PageOrderDialog
 import com.xenonware.launcher.ui.res.AppMenuOrderDialog
 import com.xenonware.launcher.ui.res.FabActionConfigDialog
 import com.xenonware.launcher.ui.res.FontConfigDialog
+import com.xenonware.launcher.ui.res.ForegroundBrightnessDialog
 import com.xenonware.launcher.ui.res.GlobalIconPackPicker
 import com.xenonware.launcher.ui.res.NotificationManagerDialog
 import com.xenonware.launcher.ui.res.NotificationMessageDialog
 import com.xenonware.launcher.ui.res.VisualizerConfigDialog
+import com.xenonware.launcher.ui.res.rememberPostureLabels
 import com.xenonware.launcher.util.LocalMainFontFamily
 import com.xenonware.launcher.util.LocalSubFontFamily
+import com.xenonware.launcher.util.availableOrientations
+import com.xenonware.launcher.util.rememberDevicePosture
 import com.xenonware.launcher.viewmodel.FabConfigMode
 import com.xenonware.launcher.viewmodel.SettingsViewModel
 import com.xenonware.launcher.viewmodel.classes.CustomizationItems
@@ -152,9 +156,12 @@ fun CustomizationLayout(
         val showSuggestionExclusionDialog by viewModel.showSuggestionExclusionDialog.collectAsState()
         val suggestionExcludedPackages by viewModel.suggestionExcludedPackages.collectAsState()
 
+        val showForegroundColorsDialog by viewModel.showForegroundColorsDialog.collectAsState()
+        val devicePosture = rememberDevicePosture()
+
         val isAnyDialogOpen = showFontConfigDialog || showAppMenuOrderDialog || showPageOrderDialog ||
                 showNotificationMessageDialog || showGlobalIconPackDialog || showHiddenAppsDialog ||
-                showVisualizerConfigDialog || showSuggestionExclusionDialog ||
+                showVisualizerConfigDialog || showSuggestionExclusionDialog || showForegroundColorsDialog ||
                 showFabConfigMode != FabConfigMode.NONE
 
         val dialogHazeProgress by animateFloatAsState(
@@ -305,6 +312,29 @@ fun CustomizationLayout(
         if (showVisualizerConfigDialog) {
             VisualizerConfigDialog(
                 onDismiss = { viewModel.setShowVisualizerConfigDialog(false) }
+            )
+        }
+
+        if (showForegroundColorsDialog) {
+            ForegroundBrightnessDialog(
+                onDismiss = { viewModel.dismissForegroundColorsDialog() },
+                orientations = devicePosture.availableOrientations(),
+                initialOrientation = devicePosture.orientation,
+                modeFor = { target, orientation -> viewModel.foregroundMode(target, orientation) },
+                onModeChange = { target, orientation, mode ->
+                    viewModel.setForegroundMode(target, orientation, mode)
+                },
+                dialogTitle = stringResource(id = R.string.foreground_colors),
+                confirmText = stringResource(id = R.string.foreground_confirm),
+                statusBarLabel = stringResource(id = R.string.foreground_status_bar),
+                eventLabel = stringResource(id = R.string.foreground_event),
+                contentLabel = stringResource(id = R.string.foreground_content),
+                autoLabel = stringResource(id = R.string.foreground_auto),
+                darkLabel = stringResource(id = R.string.foreground_dark),
+                lightLabel = stringResource(id = R.string.foreground_light),
+                postureLabels = rememberPostureLabels(),
+                mainContextFont = mainFont,
+                subContextFont = subFont,
             )
         }
     }

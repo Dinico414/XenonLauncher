@@ -182,11 +182,8 @@ fun MediaPage(
     onSkipPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
     isDockVisible: Boolean = true,
-    /** User preference for the dock size, so this page reserves the right amount of space. */
     dockSizeScale: Float = 1f,
-    /** LauncherViewModel.audioAnalyzer when RECORD_AUDIO is granted, else null (synthetic pulse). */
     audioAnalyzer: AudioSpectrumAnalyzer? = null,
-    /** Whether this page is the current pager page; pauses the visualizer's frame loop otherwise. */
     isVisible: Boolean = true,
 ) {
     val hazeState = rememberHazeState()
@@ -204,8 +201,6 @@ fun MediaPage(
     val openMediaApp: () -> Unit = { openMediaApp(context, mediaState) }
 
     val theme = rememberMediaTheme(mediaState)
-
-    // Captured before the album-tinted MaterialTheme below, so "Material You" = the app's scheme
     val systemColorScheme = colorScheme
     val visualizerColors = rememberVisualizerPalette(
         profile = VisualizerConfig.colorProfile,
@@ -244,8 +239,6 @@ fun MediaPage(
         val layoutDirection = LocalLayoutDirection.current
         val endPadding = safeDrawingPadding.calculateEndPadding(layoutDirection).coerceAtLeast(LargestPadding)
         val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        // Stack height + dock padding + gap + widget vertical padding. The dock height comes from the
-        // user's size preference so a rescaled dock never overlaps this page.
         val dockAreaHeight = if (isDockVisible) DockHeight.scaledByDock(dockSizeScale) + navBarHeight + MediumSpacing + MediumSpacing + SmallSpacing else navBarHeight + LargestSpacing
 
         val appNameLabel = stringResource(R.string.media)
@@ -1313,10 +1306,29 @@ private fun rememberMusicNoteAnimation(isPlaying: Boolean): MusicNoteAnimation {
     return MusicNoteAnimation(rotation, scale, playingFactor)
 }
 
-/**
- * Source color of the album cover, picked the way Material You picks it from a wallpaper
- * (WallpaperColors' primary color), with the dominant color as fallback.
- */
+private object AlbumThemeCache {
+    private val entries = HashMap<String, ColorScheme?>()
+    private const val MAX_ENTRIES = 8
+
+    fun key(albumArt: Bitmap?, albumArtUri: Any?, isDark: Boolean): String = when {
+        albumArt != null -> "art:${System.identityHashCode(albumArt)}:$isDark"
+        albumArtUri != null -> "uri:$albumArtUri:$isDark"
+        else -> "none:$isDark"
+    }
+
+    @Synchronized
+    fun get(key: String): ColorScheme? = entries[key]
+
+    @Synchronized
+    fun put(key: String, scheme: ColorScheme?) {
+        if (entries.size >= MAX_ENTRIES) entries.clear()
+        entries[key] = scheme
+    }
+}
+
+private fun themeCacheKey(albumArt: Bitmap?, albumArtUri: Any?, isDark: Boolean): String =
+    AlbumThemeCache.key(albumArt, albumArtUri, isDark)
+
 private fun albumSeedColor(bitmap: Bitmap): Color? {
     val soft = if (bitmap.config == Bitmap.Config.HARDWARE) {
         bitmap.copy(Bitmap.Config.ARGB_8888, false)
@@ -1338,12 +1350,6 @@ private data class MediaTheme(
     val scheme: ColorScheme,
 )
 
-/**
- * The media page's theme. Every color keeps its role exactly as without a cover
- * (surfaceContainerLowest background, onSurface content, primaryContainer accent, …); only the
- * SOURCE changes: with an album cover, a full Material You scheme is generated from the cover's
- * source color (same algorithm as system dynamic color), otherwise the app's scheme is used.
- */
 @Composable
 private fun rememberMediaTheme(mediaState: MediaState): MediaTheme {
     val context = LocalContext.current
@@ -1353,9 +1359,18 @@ private fun rememberMediaTheme(mediaState: MediaState): MediaTheme {
     val albumArt = mediaState.albumArt
     val albumArtUri = mediaState.albumArtUri
 
-    var albumScheme by remember { mutableStateOf<ColorScheme?>(null) }
+    val themeKey = themeCacheKey(albumArt, albumArtUri, isDark)
+    var albumScheme by remember {
+        mutableStateOf(AlbumThemeCache.get(themeKey))
+    }
 
-    LaunchedEffect(albumArt, albumArtUri, isDark) {
+    LaunchedEffect(themeKey) {
+        val cached = AlbumThemeCache.get(themeKey)
+        if (cached != null) {
+            albumScheme = cached
+            return@LaunchedEffect
+        }
+
         val bitmap = when {
             albumArt != null -> albumArt
             albumArtUri != null -> {
@@ -1371,7 +1386,7 @@ private fun rememberMediaTheme(mediaState: MediaState): MediaTheme {
         }
 
         if (bitmap != null) {
-            albumScheme = withContext(Dispatchers.Default) {
+            val computed = withContext(Dispatchers.Default) {
                 try {
                     albumSeedColor(bitmap)?.let { seed ->
                         dynamicColorScheme(
@@ -1385,6 +1400,8 @@ private fun rememberMediaTheme(mediaState: MediaState): MediaTheme {
                     null
                 }
             }
+            AlbumThemeCache.put(themeKey, computed)
+            albumScheme = computed
         } else {
             // Debounce returning to the app scheme to prevent flickering during track changes
             delay(500.milliseconds)

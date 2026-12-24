@@ -1,4 +1,4 @@
-package com.xenonware.launcher.viewmodel.classes
+﻿package com.xenonware.launcher.viewmodel.classes
 
 import android.content.Intent
 import android.widget.Toast
@@ -29,8 +29,10 @@ import com.xenon.mylibrary.res.SettingsGoogleTile
 import com.xenon.mylibrary.res.SettingsGroup
 import com.xenon.mylibrary.res.SettingsSwitchMenuTile
 import com.xenon.mylibrary.res.SettingsSwitchTile
+import com.xenon.mylibrary.res.SettingsSwitchTileContext
 import com.xenon.mylibrary.res.SettingsTile
 import com.xenon.mylibrary.res.resolved
+import com.xenon.mylibrary.res.tileShape
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenonware.launcher.CustomizationActivity
 import com.xenonware.launcher.R.string
@@ -38,6 +40,7 @@ import com.xenonware.launcher.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.launcher.presentation.sign_in.SignInState
 import com.xenonware.launcher.viewmodel.LauncherViewModel
 import com.xenonware.launcher.viewmodel.SettingsViewModel
+import com.xenon.mylibrary.values.SmallSpacer
 
 @Composable
 fun SettingsItems(
@@ -204,6 +207,7 @@ fun SettingsItems(
                 )
             }
             item {
+                // The glass opacity lives in Customization, next to the other app drawer styling.
                 SettingsSwitchTile(
                     title = stringResource(string.blur_effect),
                     subtitle = stringResource(string.enable_glass_haze),
@@ -411,3 +415,4 @@ fun SettingsItems(
         }
     }
 }
+

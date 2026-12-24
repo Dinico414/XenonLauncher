@@ -289,6 +289,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             "drawer_icon_shadow" -> _drawerIconShadow.value = prefManager.drawerIconShadow
             "app_labels_enabled" -> _appLabelsEnabled.value = prefManager.appLabelsEnabled
             "blur_enabled" -> _blurEnabled.value = prefManager.blurEnabled
+            "glass_opacity" -> _glassOpacity.value = prefManager.glassOpacity
             "experimental_widget_adjustments_enabled" -> _experimentalWidgetAdjustmentsEnabled.value = prefManager.experimentalWidgetAdjustmentsEnabled
             "app_overrides" -> loadApps()
             "visible_calendars" -> {
@@ -390,6 +391,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _blurEnabled = MutableStateFlow(prefManager.blurEnabled)
     val blurEnabled: StateFlow<Boolean> = _blurEnabled
+
+    private val _glassOpacity = MutableStateFlow(prefManager.glassOpacity)
+    val glassOpacity: StateFlow<Float> = _glassOpacity
 
     private val _experimentalWidgetAdjustmentsEnabled = MutableStateFlow(prefManager.experimentalWidgetAdjustmentsEnabled)
     val experimentalWidgetAdjustmentsEnabled: StateFlow<Boolean> = _experimentalWidgetAdjustmentsEnabled
@@ -1002,7 +1006,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefManager.unregisterListener(preferenceListener)
         val application = getApplication<Application>()
         unregisterForegroundReceivers()
-        audioAnalyzer.stop()
+        audioAnalyzer.release()
         if (initialized.get()) {
             try { application.unregisterReceiver(packageReceiver) } catch (_: Exception) {}
             try { application.unregisterReceiver(alarmReceiver) } catch (_: Exception) {}
@@ -1272,9 +1276,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             getApplication(), Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
 
+    fun setMediaPageVisible(visible: Boolean) {
+        if (_isMediaPageVisible.value == visible) return
+        _isMediaPageVisible.value = visible
+        syncAudioAnalyzer()
+    }
+
     private fun syncAudioAnalyzer() {
         val shouldRun = _isForeground.value &&
-                _isMediaPageVisible.value &&
                 _audioPermissionGranted.value &&
                 mediaState.isPlaying
         viewModelScope.launch(Dispatchers.IO) {

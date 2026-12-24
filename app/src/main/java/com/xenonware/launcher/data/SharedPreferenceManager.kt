@@ -10,10 +10,12 @@ import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.DEFAULT_APP_ICON_SIZE_SCALE
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.DEFAULT_DOCK_SIZE_SCALE
+import com.xenonware.launcher.util.DEFAULT_GLASS_OPACITY
 import com.xenonware.launcher.util.quantizeAppIconSizeScale
 import com.xenonware.launcher.util.quantizeClockSizeScale
 import com.xenonware.launcher.util.quantizeDockMaxWidth
 import com.xenonware.launcher.util.quantizeDockSizeScale
+import com.xenonware.launcher.util.quantizeGlassOpacity
 import org.json.JSONObject
 
 class SharedPreferenceManager(context: Context) : PagePreferences {
@@ -30,6 +32,10 @@ class SharedPreferenceManager(context: Context) : PagePreferences {
     var blurEnabled: Boolean
         get() = prefs.getBoolean("blur_enabled", true)
         set(value) = prefs.edit { putBoolean("blur_enabled", value) }
+
+    var glassOpacity: Float
+        get() = quantizeGlassOpacity(prefs.getFloat("glass_opacity", DEFAULT_GLASS_OPACITY))
+        set(value) = prefs.edit { putFloat("glass_opacity", quantizeGlassOpacity(value)) }
 
     var pinnedApps: List<String>
         get() = prefs.getString("pinned_apps", "")?.split(",")?.filter { it.isNotEmpty() } ?: emptyList()
@@ -407,6 +413,22 @@ class SharedPreferenceManager(context: Context) : PagePreferences {
         return currentMatchesStoredOrder || currentMatchesSwappedOrder
     }
 
+    fun foregroundBrightnessMode(
+        target: com.xenonware.launcher.util.BrightnessTarget,
+        orientation: com.xenonware.launcher.util.BrightnessOrientation,
+    ): com.xenonware.launcher.util.BrightnessMode =
+        com.xenonware.launcher.util.BrightnessMode.fromName(
+            prefs.getString("foreground_mode_${target.name}_${orientation.name}", null)
+        )
+
+    fun setForegroundBrightnessMode(
+        target: com.xenonware.launcher.util.BrightnessTarget,
+        orientation: com.xenonware.launcher.util.BrightnessOrientation,
+        mode: com.xenonware.launcher.util.BrightnessMode,
+    ) {
+        prefs.edit { putString("foreground_mode_${target.name}_${orientation.name}", mode.name) }
+    }
+
     fun getAppOverrides(): Map<String, AppOverride> {
         val jsonStr = prefs.getString("app_overrides", "{}") ?: "{}"
         val json = JSONObject(jsonStr)
@@ -459,6 +481,7 @@ class SharedPreferenceManager(context: Context) : PagePreferences {
             remove("theme")
             remove("blacked_out_mode_enabled")
             remove("blur_enabled")
+            remove("glass_opacity")
             remove("is_grid_layout")
             remove("app_drawer_grid_size")
             remove("app_icon_size_scale")

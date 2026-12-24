@@ -70,7 +70,7 @@ object ColorUtils {
 
     fun getContrastColor(color: Color): Color {
         if (color == Color.Unspecified) return Color.White
-        
+
         // Standard relative luminance formula
         val lum = calculateLuminance(color)
 

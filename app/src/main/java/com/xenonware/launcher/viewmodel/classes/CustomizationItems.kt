@@ -101,8 +101,12 @@ import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.DEFAULT_APP_ICON_PERCENT
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.DEFAULT_DOCK_SIZE_PERCENT
+import com.xenonware.launcher.util.DEFAULT_GLASS_OPACITY_PERCENT
 import com.xenonware.launcher.util.DOCK_MAX_WIDTH_SLIDER_STEPS
 import com.xenonware.launcher.util.DOCK_SIZE_SLIDER_STEPS
+import com.xenonware.launcher.util.GLASS_OPACITY_SLIDER_STEPS
+import com.xenonware.launcher.util.MAX_GLASS_OPACITY
+import com.xenonware.launcher.util.MAX_GLASS_OPACITY_PERCENT
 import com.xenonware.launcher.util.MAX_APP_ICON_PERCENT
 import com.xenonware.launcher.util.MAX_APP_ICON_SIZE_SCALE
 import com.xenonware.launcher.util.MAX_CLOCK_SIZE_SCALE
@@ -115,10 +119,13 @@ import com.xenonware.launcher.util.MIN_CLOCK_SIZE_SCALE
 import com.xenonware.launcher.util.MIN_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.MIN_DOCK_SIZE_PERCENT
 import com.xenonware.launcher.util.MIN_DOCK_SIZE_SCALE
+import com.xenonware.launcher.util.MIN_GLASS_OPACITY
+import com.xenonware.launcher.util.MIN_GLASS_OPACITY_PERCENT
 import com.xenonware.launcher.util.UsageAccessUtils
 import com.xenonware.launcher.util.appIconSizePercent
 import com.xenonware.launcher.util.clockSizePercent
 import com.xenonware.launcher.util.dockSizePercent
+import com.xenonware.launcher.util.glassOpacityPercent
 import com.xenonware.launcher.viewmodel.FabConfigMode
 import com.xenonware.launcher.viewmodel.SettingsViewModel
 import kotlinx.coroutines.delay
@@ -188,6 +195,8 @@ fun CustomizationItems(
     val badgeType by viewModel.notificationBadgeType.collectAsState()
     val appLabelsEnabled by viewModel.appLabelsEnabled.collectAsState()
     val appIconSizeScale by viewModel.appIconSizeScale.collectAsState()
+    val blurEnabled by viewModel.blurEnabled.collectAsState()
+    val glassOpacity by viewModel.glassOpacity.collectAsState()
 
     val fabSingleTapAction by viewModel.fabSingleTapAction.collectAsState()
     val fabDoubleTapAction by viewModel.fabDoubleTapAction.collectAsState()
@@ -373,6 +382,117 @@ fun CustomizationItems(
                 )
             }
             item {
+                // --- Glass Opacity ---
+                SettingsTileContext(
+                    shape = tileShape(LocalTilePosition.current),
+                    title = stringResource(string.glass_opacity),
+                    subtitle = if (blurEnabled) {
+                        stringResource(string.glass_opacity_description)
+                    } else {
+                        stringResource(string.glass_opacity_description_blur_off)
+                    },
+                    icon = {
+                        Icon(
+                            painterResource(R.drawable.ic_blur),
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    showContext = true,
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont,
+                    enableRipple = false,
+                    contextContent = {
+                        val haptic = LocalHapticFeedback.current
+                        DockSliderContainer(
+                            modifier = Modifier.padding(
+                                start = LargestPadding,
+                                end = LargestPadding,
+                                bottom = LargestPadding
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(SmallSpacer)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = stringResource(string.glass_opacity),
+                                        color = tileSubtitleColor,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = mainContextFont
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    val isDefaultOpacity =
+                                        glassOpacityPercent(glassOpacity) == DEFAULT_GLASS_OPACITY_PERCENT
+                                    Text(
+                                        text = if (isDefaultOpacity) {
+                                            stringResource(
+                                                string.glass_opacity_value_default,
+                                                glassOpacityPercent(glassOpacity)
+                                            )
+                                        } else {
+                                            stringResource(
+                                                string.glass_opacity_value,
+                                                glassOpacityPercent(glassOpacity)
+                                            )
+                                        },
+                                        color = if (isDefaultOpacity) tileSubtitleColor else tileContentColor,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = mainContextFont,
+                                            fontWeight = if (isDefaultOpacity) FontWeight.Normal else FontWeight.Bold
+                                        )
+                                    )
+                                }
+
+                                var lastOpacityTick by remember {
+                                    mutableIntStateOf(glassOpacityPercent(glassOpacity))
+                                }
+                                @Suppress("DEPRECATION")
+                                Slider(
+                                    value = glassOpacity,
+                                    onValueChange = { raw ->
+                                        viewModel.setGlassOpacity(raw)
+                                        val percent = glassOpacityPercent(raw)
+                                        if (percent != lastOpacityTick) {
+                                            lastOpacityTick = percent
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    },
+                                    valueRange = MIN_GLASS_OPACITY..MAX_GLASS_OPACITY,
+                                    steps = GLASS_OPACITY_SLIDER_STEPS,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "$MIN_GLASS_OPACITY_PERCENT%",
+                                        color = tileSubtitleColor,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = subContextFont ?: mainContextFont
+                                        )
+                                    )
+                                    Text(
+                                        text = "$MAX_GLASS_OPACITY_PERCENT%",
+                                        color = tileSubtitleColor,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = subContextFont ?: mainContextFont
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+            item {
                 // --- Icon Shape Selector ---
                 SettingsTileContext(
                     shape = tileShape(LocalTilePosition.current),
@@ -516,6 +636,20 @@ fun CustomizationItems(
                             }
                         }
                     }
+                )
+            }
+        }
+
+        // --- Appearance ---
+        SettingsGroup {
+            item {
+                SettingsTile(
+                    title = stringResource(string.foreground_colors),
+                    subtitle = stringResource(string.foreground_colors_description),
+                    onClick = { viewModel.onForegroundColorsClicked() },
+                    icon = { Icon(painterResource(R.drawable.ic_blacked_out), null, tint = tileSubtitleColor) },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
                 )
             }
         }
