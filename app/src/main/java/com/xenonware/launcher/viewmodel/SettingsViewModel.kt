@@ -52,6 +52,7 @@ import com.xenonware.launcher.util.quantizeClockSizeScale
 import com.xenonware.launcher.util.quantizeDockMaxWidth
 import com.xenonware.launcher.util.quantizeDockSizeScale
 import com.xenonware.launcher.util.quantizeGlassOpacity
+import com.xenonware.launcher.weather.icons.OvercastInstall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -113,6 +114,23 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val _blurEnabled = MutableStateFlow(sharedPreferenceManager.blurEnabled)
     val blurEnabled: StateFlow<Boolean> = _blurEnabled.asStateFlow()
+
+    // --- Overcast icon rebuild (temporary, gated on the Overcast app being installed) ---
+    private val _overcastIconsEnabled = MutableStateFlow(sharedPreferenceManager.weatherOvercastIconsEnabled)
+    val overcastIconsEnabled: StateFlow<Boolean> = _overcastIconsEnabled.asStateFlow()
+
+    private val _overcastIconStyle = MutableStateFlow(sharedPreferenceManager.weatherOvercastIconStyle)
+    val overcastIconStyle: StateFlow<String> = _overcastIconStyle.asStateFlow()
+
+    private val _overcastIconsTinted = MutableStateFlow(sharedPreferenceManager.weatherOvercastIconsTinted)
+    val overcastIconsTinted: StateFlow<Boolean> = _overcastIconsTinted.asStateFlow()
+
+    private val _showOvercastIconsDialog = MutableStateFlow(false)
+    val showOvercastIconsDialog: StateFlow<Boolean> = _showOvercastIconsDialog.asStateFlow()
+
+    /** Whether the Overcast app is installed; the whole feature is hidden without it. */
+    private val _overcastInstalled = MutableStateFlow(OvercastInstall.isInstalled(application))
+    val overcastInstalled: StateFlow<Boolean> = _overcastInstalled.asStateFlow()
 
     private val _glassOpacity = MutableStateFlow(sharedPreferenceManager.glassOpacity)
     val glassOpacity: StateFlow<Float> = _glassOpacity.asStateFlow()
@@ -635,6 +653,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             "experimental_options_enabled" -> _experimentalOptionsEnabled.value = sharedPreferenceManager.experimentalOptionsEnabled
             "experimental_widget_adjustments_enabled" -> _experimentalWidgetAdjustmentsEnabled.value = sharedPreferenceManager.experimentalWidgetAdjustmentsEnabled
             "blur_enabled" -> _blurEnabled.value = sharedPreferenceManager.blurEnabled
+            "weather_overcast_icons_enabled" -> _overcastIconsEnabled.value = sharedPreferenceManager.weatherOvercastIconsEnabled
+            "weather_overcast_icon_style" -> _overcastIconStyle.value = sharedPreferenceManager.weatherOvercastIconStyle
+            "weather_overcast_icons_tinted" -> _overcastIconsTinted.value = sharedPreferenceManager.weatherOvercastIconsTinted
             "glass_opacity" -> _glassOpacity.value = sharedPreferenceManager.glassOpacity
             "is_grid_layout" -> _isGridLayout.value = sharedPreferenceManager.isGridLayout
             "open_keyboard" -> _openKeyboard.value = sharedPreferenceManager.openKeyboard
@@ -792,6 +813,35 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setBlurEnabled(enabled: Boolean) {
         sharedPreferenceManager.blurEnabled = enabled
         _blurEnabled.value = enabled
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Overcast icon rebuild (temporary opt-in)
+    // ---------------------------------------------------------------------------------------
+
+    fun setOvercastIconsEnabled(enabled: Boolean) {
+        if (enabled && !OvercastInstall.isInstalled(getApplication())) return
+        sharedPreferenceManager.weatherOvercastIconsEnabled = enabled
+        _overcastIconsEnabled.value = enabled
+    }
+
+    fun setOvercastIconStyle(styleId: String) {
+        sharedPreferenceManager.weatherOvercastIconStyle = styleId
+        _overcastIconStyle.value = styleId
+    }
+
+    fun setOvercastIconsTinted(tinted: Boolean) {
+        sharedPreferenceManager.weatherOvercastIconsTinted = tinted
+        _overcastIconsTinted.value = tinted
+    }
+
+    fun setShowOvercastIconsDialog(show: Boolean) {
+        _showOvercastIconsDialog.value = show
+    }
+
+    /** Re-checks the gate, e.g. when returning from installing Overcast. */
+    fun refreshOvercastInstalled() {
+        _overcastInstalled.value = OvercastInstall.isInstalled(getApplication())
     }
 
     fun setGlassOpacity(opacity: Float) {

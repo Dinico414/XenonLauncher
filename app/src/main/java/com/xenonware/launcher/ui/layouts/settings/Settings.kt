@@ -57,6 +57,7 @@ import com.xenonware.launcher.ui.res.CalendarSelectionDialog
 import com.xenonware.launcher.ui.res.FabActionConfigDialog
 import com.xenonware.launcher.ui.res.GlobalIconPackPicker
 import com.xenonware.launcher.ui.res.NotificationManagerDialog
+import com.xenonware.launcher.ui.res.OvercastIconStylePicker
 import com.xenonware.launcher.ui.res.PermissionsDialog
 import com.xenonware.launcher.ui.res.ShortcutConfigDialog
 import com.xenonware.launcher.util.LocalMainFontFamily
@@ -115,6 +116,8 @@ fun Settings(
 
         val globalIconPack by viewModel.globalIconPack.collectAsState()
         val showGlobalIconPackDialog by viewModel.showGlobalIconPackDialog.collectAsState()
+
+        val showOvercastIconsDialog by viewModel.showOvercastIconsDialog.collectAsState()
 
         val showFabConfigMode by viewModel.showFabConfigMode.collectAsState()
         val fabSingleTapAction by viewModel.fabSingleTapAction.collectAsState()
@@ -247,7 +250,7 @@ fun Settings(
             content = contentSlot
         )
 
-        val isAnyDialogOpen = showGlobalIconPackDialog || showThemeDialog || showCoverSelectionDialog ||
+        val isAnyDialogOpen = showGlobalIconPackDialog || showOvercastIconsDialog || showThemeDialog || showCoverSelectionDialog ||
                 showClearDataDialog || showResetSettingsDialog || showVersionDialog || showSignOutDialog ||
                 showBackupDialog || showCalendarSelectionDialog || showNotificationManagerDialog ||
                 showHiddenAppsDialog || showPermissionsDialog ||
@@ -284,6 +287,13 @@ fun Settings(
                 selectedPackage = globalIconPack,
                 onPackSelect = { viewModel.setGlobalIconPack(it) },
                 onDismiss = { viewModel.setShowGlobalIconPackDialog(false) }
+            )
+        }
+        if (showOvercastIconsDialog) {
+            OvercastIconStylePicker(
+                viewModel = viewModel,
+                mainFont = mainFont,
+                onDismiss = { viewModel.setShowOvercastIconsDialog(false) }
             )
         }
         if (showThemeDialog) {

@@ -96,6 +96,11 @@ import com.xenonware.launcher.util.matchesSearch
 import com.xenonware.launcher.util.normalizeIcon
 import com.xenonware.launcher.util.orderedDefaultDockPackages
 import com.xenonware.launcher.util.widgetPageCount
+import com.xenonware.launcher.weather.WeatherPresentation
+import com.xenonware.launcher.weather.model.WeatherLocation
+import com.xenonware.launcher.weather.model.WeatherSnapshot
+import com.xenonware.launcher.weather.source.WeatherSourceException
+import com.xenonware.launcher.weather.source.WeatherSourceRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -115,8 +120,6 @@ import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -129,7 +132,6 @@ import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
-import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
@@ -1058,83 +1060,46 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Asks the configured [WeatherSource] for a reading and publishes it.
+     *
+     * The source layer is the ONLY place that knows where weather comes from, so swapping in an
+     * Overcast-fed source later needs no change here.
+     */
     private suspend fun updateWeatherOnce(): Boolean {
         val location = getDeviceLocation() ?: return false
-        val lat = location.latitude
-        val lon = location.longitude
 
-        return withContext(Dispatchers.IO) {
-            var connection: HttpURLConnection? = null
-            try {
-                val metric = isMetric()
-                val tempParam = if (metric) "celsius" else "fahrenheit"
-                val unit = if (metric) "C" else "F"
-
-                val url = URL(
-                    "https://api.open-meteo.com/v1/forecast" +
-                            "?latitude=$lat&longitude=$lon" +
-                            "&current=temperature_2m,weather_code" +
-                            "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
-                            "&hourly=weather_code" +
-                            "&temperature_unit=$tempParam" +
-                            "&timezone=auto&forecast_days=1"
-                )
-                connection = (url.openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15_000
-                    readTimeout = 20_000
-                    setRequestProperty("Accept", "application/json")
-                }
-
-                val status = connection.responseCode
-                if (status != HttpURLConnection.HTTP_OK) {
-                    Log.w(TAG, "Weather: open-meteo answered HTTP $status")
-                    return@withContext false
-                }
-
-                val text = connection.inputStream.bufferedReader().use { it.readText() }.trim()
-                if (text.isEmpty() || !text.startsWith("{")) {
-                    Log.w(TAG, "Weather: open-meteo returned a non-JSON body")
-                    return@withContext false
-                }
-
-                val json = JSONObject(text)
-                val current = json.getJSONObject("current")
-                val daily = json.getJSONObject("daily")
-
-                val currentTempValue = current.getDouble("temperature_2m").roundToInt()
-                val currentCode = current.getInt("weather_code")
-
-                val maxTempValue = daily.getJSONArray("temperature_2m_max").getDouble(0).roundToInt()
-                val minTempValue = daily.getJSONArray("temperature_2m_min").getDouble(0).roundToInt()
-                val dailyCode = daily.getJSONArray("weather_code").getInt(0)
-
-                val middayCode = json.optJSONObject("hourly")
-                    ?.optJSONArray("weather_code")
-                    ?.let { if (it.length() > 12) it.optInt(12, dailyCode) else dailyCode }
-                    ?: dailyCode
-
-                val state = WeatherState(
-                    temperature = "$currentTempValue°$unit",
-                    condition = weatherCodeToCondition(currentCode),
-                    maxTemp = "$maxTempValue°$unit",
-                    minTemp = "$minTempValue°$unit",
-                    dailyCondition = weatherCodeToCondition(middayCode)
-                )
-                _weatherState.value = state
-
-                val now = System.currentTimeMillis()
-                val key = currentWeatherKey()
-                lastWeatherFetch = now
-                lastWeatherKey = key
-                cache.saveWeather(state, now, key)
-                true
-            } catch (e: Exception) {
-                Log.w(TAG, "Weather update failed: ${e.javaClass.simpleName}: ${e.message}")
-                false
-            } finally {
-                connection?.disconnect()
-            }
+        return try {
+            val source = WeatherSourceRegistry.byId(prefManager.weatherSourceId)
+            val snapshot = source.fetch(
+                location = WeatherLocation(location.latitude, location.longitude),
+                apiKey = prefManager.weatherApiKey.takeIf { it.isNotBlank() },
+            )
+            publishSnapshot(snapshot)
+            true
+        } catch (e: WeatherSourceException) {
+            Log.w(TAG, "Weather source failed: ${e.reason} ${e.message}")
+            false
+        } catch (e: Exception) {
+            Log.w(TAG, "Weather update failed: ${e.javaClass.simpleName}: ${e.message}")
+            false
         }
+    }
+
+    /** Projects a snapshot into the UI contract and caches it. */
+    private fun publishSnapshot(snapshot: WeatherSnapshot) {
+        val state = WeatherPresentation.toWeatherState(
+            snapshot = snapshot,
+            metric = isMetric(),
+            language = appLanguage(),
+        )
+        _weatherState.value = state
+
+        val now = System.currentTimeMillis()
+        val key = currentWeatherKey()
+        lastWeatherFetch = now
+        lastWeatherKey = key
+        cache.saveWeather(state, now, key)
     }
 
     private fun appLanguage(): String =
@@ -1142,56 +1107,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .language
             .ifEmpty { Locale.getDefault().language }
 
-    private fun weatherCodeToCondition(code: Int): String {
-        val english = when (code) {
-            0 -> "Clear"
-            1, 2 -> "Partly cloudy"
-            3 -> "Overcast"
-            45, 48 -> "Fog"
-            51, 53, 55, 56, 57 -> "Drizzle"
-            61, 63, 80, 81, 82 -> "Rain"
-            65, 66, 67 -> "Heavy rain"
-            71, 73, 75, 77, 85, 86 -> "Snow"
-            95, 96, 99 -> "Thunder"
-            else -> "Clear"
-        }
-        return translateWeatherCondition(english)
-    }
-
-    private fun translateWeatherCondition(condition: String): String {
-        if (appLanguage() != "de") return condition
-        val c = condition.lowercase().trim()
-        return when {
-            c.contains("thunder") || c.contains("gewitter") -> "Gewitter"
-            c.contains("shower") || c.contains("schauer") -> {
-                if (c.contains("snow") || c.contains("schnee")) "Schneeschauer"
-                else "Regenschauer"
-            }
-            c.contains("heavy rain") || c.contains("starker regen") -> "Starker Regen"
-            c.contains("moderate rain") || c.contains("mäßiger regen") -> "Mäßiger Regen"
-            c.contains("light rain") || c.contains("patchy rain") -> "Leichter Regen"
-
-            c.contains("overcast") || c.contains("bedeckt") -> "Bedeckt"
-            c.contains("partly cloudy") || c.contains("teilweise bewölkt") -> "Teilweise bewölkt"
-            c.contains("cloudy") || c.contains("bewölkt") -> "Bewölkt"
-            c.contains("sunny") || c.contains("sonnig") -> "Sonnig"
-            c.contains("clear") || c.contains("klar") -> "Klar"
-            c.contains("mist") || c.contains("dunst") -> "Dunst"
-            c.contains("fog") || c.contains("nebel") -> "Nebel"
-
-            c.contains("snow") || c.contains("schnee") -> {
-                if (c.contains("heavy") || c.contains("starker")) "Starker Schneefall"
-                else if (c.contains("moderate") || c.contains("mäßiger")) "Mäßiger Schneefall"
-                else "Leichter Schneefall"
-            }
-            c.contains("sleet") || c.contains("schneeregen") -> "Schneeregen"
-            c.contains("drizzle") || c.contains("niesel") -> "Nieselregen"
-
-            c.contains("rain") || c.contains("regen") -> "Regen"
-
-            else -> condition
-        }
-    }
+    // Condition labels and the WMO code mapping now live in the weather source layer
+    // (see weather/WeatherPresentation.kt and weather/source/OpenMeteoWeatherSource.kt).
 
     @SuppressLint("MissingPermission")
     private suspend fun getDeviceLocation(): Location? {
