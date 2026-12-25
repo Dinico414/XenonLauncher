@@ -144,6 +144,9 @@ import com.xenonware.launcher.notification.LauncherNotificationAction
 import com.xenonware.launcher.util.ColorUtils
 import com.xenonware.launcher.util.PerfLog
 import com.xenonware.launcher.util.blockHorizontalPagerSwipe
+import com.xenonware.launcher.util.blur.BlurBackdrop
+import com.xenonware.launcher.util.blur.BlurCorners
+import com.xenonware.launcher.util.blur.blurItem
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -217,6 +220,7 @@ fun NotificationItem(
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
     forceRounded: Boolean = false,
+    blurBackdrop: BlurBackdrop? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
@@ -402,7 +406,6 @@ fun NotificationItem(
             val isDismiss = !isStuck || abs(velocity) > 4000f
             if (isDismiss) {
                 isDismissing = true
-                // Moderate target to clear screen without "jumping"
                 val target = if (offsetX.value > 0) stretchLimit * 4 else -stretchLimit * 4
 
                 // Sequential: Wait for flight (200ms) then dismiss
@@ -433,6 +436,11 @@ fun NotificationItem(
         }
     }
 
+    val cardAlpha = {
+        val fadeThreshold = if (isDismissing) dismissThreshold * 12f else dismissThreshold * 4f
+        (1f - (abs(offsetX.value) / fadeThreshold)).coerceIn(0f, 1f)
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -441,10 +449,7 @@ fun NotificationItem(
                 cardBoundsInRoot = bounds
                 if (isReplyTarget) currentOnReplyBoundsChanged(bounds)
             }
-            .graphicsLayer {
-                val fadeThreshold = if (isDismissing) dismissThreshold * 12f else dismissThreshold * 4f
-                alpha = (1f - (abs(offsetX.value) / fadeThreshold)).coerceIn(0f, 1f)
-            }
+            .graphicsLayer { alpha = cardAlpha() }
     ) {
         Surface(
             onClick = onOpen,
@@ -452,6 +457,18 @@ fun NotificationItem(
                 .fillMaxWidth()
                 .padding(horizontal = LargestPadding)
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .then(
+                    if (blurBackdrop != null) {
+                        Modifier.blurItem(
+                            corners = {
+                                BlurCorners(topStartRadius, topEndRadius, bottomStartRadius, bottomEndRadius)
+                            },
+                            alpha = cardAlpha
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
                 .onSizeChanged { cardSize = Size(it.width.toFloat(), it.height.toFloat()) }
                 .blockHorizontalPagerSwipe()
                 .pointerInput(notification.key) {
@@ -489,258 +506,356 @@ fun NotificationItem(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(colorScheme.surfaceBright.copy(alpha = 0.8f))
+                        .background(
+                            colorScheme.surfaceBright.copy(alpha = if (blurBackdrop != null) 0.6f else 0.9f)
+                        )
                 )
                 Column(modifier = Modifier.padding(LargestPadding)) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(LargeMediumSpacer),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    val iconToDraw = notification.icon
-                    val stableKey = remember(notification.iconKey, notification.key, iconToDraw) {
-                        notification.iconKey ?: notification.key
-                    }
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(LargeMediumSpacer),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val iconToDraw = notification.icon
+                        val stableKey = remember(notification.iconKey, notification.key, iconToDraw) {
+                            notification.iconKey ?: notification.key
+                        }
 
-                    Crossfade(targetState = stableKey to iconToDraw, label = "notification_icon_fade") { (targetKey, targetIcon) ->
-                        if (targetIcon != null) {
-                            val iconBitmap = remember(targetKey, targetIcon, appIconSizePx) {
-                                NotificationBitmapCache.get(
-                                    ownerKey = notification.iconKey ?: "$targetKey|${notification.postTime}",
-                                    drawable = targetIcon,
-                                    sizePx = appIconSizePx,
-                                    fit = BitmapFit.Exact,
-                                    tag = "icon"
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .size(ExtraBigSpacing)
-                                    .background(finalAppColor, RoundedCornerShape(LargeMediumCornerRadius)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (iconBitmap != null) {
-                                    Image(
-                                        bitmap = iconBitmap,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(ExtraLargerSpacing),
-                                        colorFilter = ColorFilter.tint(finalContrastColor)
+                        Crossfade(targetState = stableKey to iconToDraw, label = "notification_icon_fade") { (targetKey, targetIcon) ->
+                            if (targetIcon != null) {
+                                val iconBitmap = remember(targetKey, targetIcon, appIconSizePx) {
+                                    NotificationBitmapCache.get(
+                                        ownerKey = notification.iconKey ?: "$targetKey|${notification.postTime}",
+                                        drawable = targetIcon,
+                                        sizePx = appIconSizePx,
+                                        fit = BitmapFit.Exact,
+                                        tag = "icon"
                                     )
                                 }
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(ExtraBigSpacing)
+                                        .background(finalAppColor, RoundedCornerShape(LargeMediumCornerRadius)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (iconBitmap != null) {
+                                        Image(
+                                            bitmap = iconBitmap,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(ExtraLargerSpacing),
+                                            colorFilter = ColorFilter.tint(finalContrastColor)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = ExtraBigSpacing),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            val hasTitle = !notification.title.isNullOrBlank()
+                            val displayTitle = if (hasTitle) notification.title else notification.text
+
+                            displayTitle?.let {
+                                Text(
+                                    text = it,
+                                    color = colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    maxLines = if (expanded) 3 else 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    onTextLayout = { layout ->
+                                        if (!expanded) {
+                                            titleTruncated = layout.lineCount > 1 || layout.isLineEllipsized(0)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+
+                        val showSenderIcon = if (expanded) {
+                            notification.senderIcon != null
+                        } else {
+                            notification.senderIcon != null && notification.mediaImage == null
+                        }
+
+                        if (showSenderIcon) {
+                            val senderBitmap = remember(notification.key, notification.senderIcon, thumbSizePx) {
+                                NotificationBitmapCache.get(
+                                    ownerKey = "${notification.key}|${notification.postTime}",
+                                    drawable = notification.senderIcon,
+                                    sizePx = thumbSizePx,
+                                    fit = BitmapFit.Cover,
+                                    tag = "sender"
+                                )
+                            }
+                            if (senderBitmap != null) {
+                                Image(
+                                    bitmap = senderBitmap,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(ExtraBigSpacing),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                        }
+
+                        if (!expanded && notification.mediaImage != null) {
+                            val thumbnailBitmap = remember(notification.key, notification.mediaImage, thumbSizePx) {
+                                NotificationBitmapCache.get(
+                                    ownerKey = "${notification.key}|${notification.postTime}",
+                                    drawable = notification.mediaImage,
+                                    sizePx = thumbSizePx,
+                                    fit = BitmapFit.Cover,
+                                    tag = "thumb"
+                                )
+                            }
+                            if (thumbnailBitmap != null) {
+                                Image(
+                                    bitmap = thumbnailBitmap,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(ExtraBigSpacing)
+                                        .clip(RoundedCornerShape(MediumCornerRadius))
+                                        .background(colorScheme.surfaceContainer),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                        }
+
+                        val canExpand = canExpandNotification(
+                            hasActions = notification.actions.isNotEmpty(),
+                            titleTruncated = titleTruncated,
+                            bodyTruncated = bodyTruncated,
+                            hasExpandablePicture = notification.hasExpandablePicture
+                        )
+
+                        LaunchedEffect(canExpand) {
+                            if (!canExpand) expanded = false
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.height(ExtraBigSpacing)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .height(ExtraLargestSpacing)
+                                    .then(
+                                        if (canExpand) {
+                                            Modifier
+                                                .clip(RoundedCornerShape(MediumCornerRadius))
+                                                .background(colorScheme.surfaceContainerHighest)
+                                                .clickable { expanded = !expanded }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .padding(horizontal = MediumPadding)
+                            ) {
+                                Text(
+                                    text = formatNotificationTime(notification.postTime, context),
+                                    color = colorScheme.onSurface.copy(alpha = if (canExpand) 0.6f else 0.5f),
+                                    fontSize = if (canExpand) 11.sp else 12.sp,
+                                    fontWeight = if (canExpand) FontWeight.Bold else FontWeight.Medium
+                                )
+                                if (canExpand) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.size(IconSizeSmallest)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                            contentDescription = if (expanded) stringResource(R.string.collapse) else stringResource(R.string.expand),
+                                            tint = colorScheme.onSurface.copy(alpha = 0.6f),
+                                            modifier = Modifier.size(IconSizeSmallest)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = ExtraBigSpacing),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        val hasTitle = !notification.title.isNullOrBlank()
-                        val displayTitle = if (hasTitle) notification.title else notification.text
+                    val hasTitle = !notification.title.isNullOrBlank()
+                    val bodyText = if (hasTitle) notification.text else null
 
-                        displayTitle?.let {
-                            Text(
-                                text = it,
-                                color = colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                maxLines = if (expanded) 3 else 1,
-                                overflow = TextOverflow.Ellipsis,
-                                onTextLayout = { layout ->
-                                    if (!expanded) {
-                                        titleTruncated = layout.lineCount > 1 || layout.isLineEllipsized(0)
-                                    }
+                    if (!bodyText.isNullOrBlank()) {
+                        Text(
+                            text = bodyText,
+                            color = colorScheme.onSurface.copy(alpha = 0.7f),
+                            fontSize = 13.sp,
+                            maxLines = if (expanded) 10 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { layout ->
+                                if (!expanded) {
+                                    bodyTruncated = layout.lineCount > 2 ||
+                                            layout.isLineEllipsized(layout.lineCount - 1)
                                 }
-                            )
-                        }
+                            },
+                            modifier = Modifier.padding(top = SmallPadding)
+                        )
                     }
-
-                    val showSenderIcon = if (expanded) {
-                        notification.senderIcon != null
-                    } else {
-                        notification.senderIcon != null && notification.mediaImage == null
-                    }
-
-                    if (showSenderIcon) {
-                        val senderBitmap = remember(notification.key, notification.senderIcon, thumbSizePx) {
-                            NotificationBitmapCache.get(
-                                ownerKey = "${notification.key}|${notification.postTime}",
-                                drawable = notification.senderIcon,
-                                sizePx = thumbSizePx,
-                                fit = BitmapFit.Cover,
-                                tag = "sender"
-                            )
-                        }
-                        if (senderBitmap != null) {
-                            Image(
-                                bitmap = senderBitmap,
-                                contentDescription = null,
-                                modifier = Modifier.size(ExtraBigSpacing),
-                                contentScale = ContentScale.Crop
-                            )
-                        }
-                    }
-
-                    if (!expanded && notification.mediaImage != null) {
-                        val thumbnailBitmap = remember(notification.key, notification.mediaImage, thumbSizePx) {
+                    if (expanded && notification.hasExpandablePicture && notification.mediaImage != null) {
+                        val mediaBitmap = remember(notification.key, notification.mediaImage, mediaSizePx) {
                             NotificationBitmapCache.get(
                                 ownerKey = "${notification.key}|${notification.postTime}",
                                 drawable = notification.mediaImage,
-                                sizePx = thumbSizePx,
-                                fit = BitmapFit.Cover,
-                                tag = "thumb"
+                                sizePx = mediaSizePx,
+                                fit = BitmapFit.Inside,
+                                tag = "media"
                             )
                         }
-                        if (thumbnailBitmap != null) {
-                            Image(
-                                bitmap = thumbnailBitmap,
-                                contentDescription = null,
+                        val aspectRatio = mediaBitmap
+                            ?.let { (it.width.toFloat() / it.height.toFloat()).coerceIn(0.2f, 2.5f) }
+                            ?: (16f / 9f)
+                        if (mediaBitmap != null) {
+                            Box(
                                 modifier = Modifier
-                                    .size(ExtraBigSpacing)
-                                    .clip(RoundedCornerShape(MediumCornerRadius))
-                                    .background(colorScheme.surfaceContainer),
-                                contentScale = ContentScale.Crop
-                            )
+                                    .padding(top = LargeMediumPadding)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                val factor = remember(context) { SharedPreferenceManager(context).notificationImageSizeFactor }
+                                Image(
+                                    bitmap = mediaBitmap,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(LargeMediumCornerRadius))
+                                        .background(colorScheme.surfaceContainer)
+                                        .then(
+                                            if (aspectRatio < 1f) {
+                                                Modifier.height(300.dp * factor).aspectRatio(aspectRatio)
+                                            } else {
+                                                Modifier.fillMaxWidth(factor).aspectRatio(aspectRatio)
+                                            }
+                                        ),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
                         }
                     }
 
-                    val canExpand = canExpandNotification(
-                        hasActions = notification.actions.isNotEmpty(),
-                        titleTruncated = titleTruncated,
-                        bodyTruncated = bodyTruncated,
-                        hasExpandablePicture = notification.hasExpandablePicture
-                    )
-
-                    LaunchedEffect(canExpand) {
-                        if (!canExpand) expanded = false
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.height(ExtraBigSpacing)
+                    AnimatedVisibility(
+                        visible = expanded && notification.actions.isNotEmpty(),
+                        enter = fadeIn() + expandVertically(animationSpec = spring(stiffness = 800f)),
+                        exit = fadeOut() + shrinkVertically(animationSpec = spring(stiffness = 800f))
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .height(ExtraLargestSpacing)
-                                .then(
-                                    if (canExpand) {
-                                        Modifier
-                                            .clip(RoundedCornerShape(MediumCornerRadius))
-                                            .background(colorScheme.surfaceContainerHighest)
-                                            .clickable { expanded = !expanded }
-                                    } else {
-                                        Modifier
+                        Column(modifier = Modifier.padding(top = LargestPadding)) {
+
+                            AnimatedVisibility(
+                                visible = selectedActionForReply != null,
+                                enter = fadeIn() + expandVertically(animationSpec = spring(stiffness = 800f)),
+                                exit = fadeOut() + shrinkVertically(animationSpec = spring(stiffness = 800f))
+                            ) {
+                                val keyboardScrollBlocker = remember {
+                                    object : NestedScrollConnection {
+                                        override fun onPostScroll(
+                                            consumed: Offset,
+                                            available: Offset,
+                                            source: NestedScrollSource
+                                        ): Offset {
+                                            return if (source == NestedScrollSource.UserInput) available else Offset.Zero
+                                        }
                                     }
-                                )
-                                .padding(horizontal = MediumPadding)
-                        ) {
-                            Text(
-                                text = formatNotificationTime(notification.postTime, context),
-                                color = colorScheme.onSurface.copy(alpha = if (canExpand) 0.6f else 0.5f),
-                                fontSize = if (canExpand) 11.sp else 12.sp,
-                                fontWeight = if (canExpand) FontWeight.Bold else FontWeight.Medium
-                            )
-                            if (canExpand) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.size(IconSizeSmallest)
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = LargeMediumPadding)
+                                        .nestedScroll(keyboardScrollBlocker),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(MediumSpacer)
                                 ) {
-                                    Icon(
-                                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                        contentDescription = if (expanded) stringResource(R.string.collapse) else stringResource(R.string.expand),
-                                        tint = colorScheme.onSurface.copy(alpha = 0.6f),
-                                        modifier = Modifier.size(IconSizeSmallest)
+                                    val replyScrollState = rememberScrollState()
+                                    val replyInteractionSource = remember { MutableInteractionSource() }
+                                    val lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5)
+                                    val fieldColors = TextFieldDefaults.colors(
+                                        focusedContainerColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.2f),
+                                        unfocusedContainerColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.2f),
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent
                                     )
+
+                                    BasicTextField(
+                                        state = replyState,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .focusRequester(focusRequester)
+                                            .padding(vertical = SmallPadding)
+                                            .clip(RoundedCornerShape(LargestCornerRadius))
+                                            .drawTextFieldScrollbar(replyScrollState, colorScheme.primary),
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurface),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                        onKeyboardAction = { sendReply() },
+                                        cursorBrush = SolidColor(colorScheme.primary),
+                                        lineLimits = lineLimits,
+                                        scrollState = replyScrollState,
+                                        interactionSource = replyInteractionSource,
+                                        decorator = TextFieldDefaults.decorator(
+                                            state = replyState,
+                                            enabled = true,
+                                            lineLimits = lineLimits,
+                                            outputTransformation = null,
+                                            interactionSource = replyInteractionSource,
+                                            placeholder = { Text(stringResource(R.string.type_message), fontSize = 13.sp) },
+                                            colors = fieldColors,
+                                            contentPadding = PaddingValues(horizontal = LargeMediumPadding, vertical = MediumPadding),
+                                            container = {
+                                                TextFieldDefaults.Container(
+                                                    enabled = true,
+                                                    isError = false,
+                                                    interactionSource = replyInteractionSource,
+                                                    colors = fieldColors,
+                                                    shape = RoundedCornerShape(LargestCornerRadius)
+                                                )
+                                            }
+                                        )
+                                    )
+
+                                    Surface(
+                                        onClick = { sendReply() },
+                                        shape = CircleShape,
+                                        color = finalAppColor,
+                                        modifier = Modifier.size(ExtraBigSpacing),
+                                        enabled = replyState.text.isNotEmpty()
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                                contentDescription = stringResource(R.string.send),
+                                                tint = finalContrastColor,
+                                                modifier = Modifier.size(MediumIconSize).padding(start = 3.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-                }
 
-                val hasTitle = !notification.title.isNullOrBlank()
-                val bodyText = if (hasTitle) notification.text else null
-
-                if (!bodyText.isNullOrBlank()) {
-                    Text(
-                        text = bodyText,
-                        color = colorScheme.onSurface.copy(alpha = 0.7f),
-                        fontSize = 13.sp,
-                        maxLines = if (expanded) 10 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { layout ->
-                            if (!expanded) {
-                                bodyTruncated = layout.lineCount > 2 ||
-                                        layout.isLineEllipsized(layout.lineCount - 1)
-                            }
-                        },
-                        modifier = Modifier.padding(top = SmallPadding)
-                    )
-                }
-                if (expanded && notification.hasExpandablePicture && notification.mediaImage != null) {
-                    val mediaBitmap = remember(notification.key, notification.mediaImage, mediaSizePx) {
-                        NotificationBitmapCache.get(
-                            ownerKey = "${notification.key}|${notification.postTime}",
-                            drawable = notification.mediaImage,
-                            sizePx = mediaSizePx,
-                            fit = BitmapFit.Inside,
-                            tag = "media"
-                        )
-                    }
-                    val aspectRatio = mediaBitmap
-                        ?.let { (it.width.toFloat() / it.height.toFloat()).coerceIn(0.2f, 2.5f) }
-                        ?: (16f / 9f)
-                    if (mediaBitmap != null) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = LargeMediumPadding)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            val factor = remember(context) { SharedPreferenceManager(context).notificationImageSizeFactor }
-                            Image(
-                                bitmap = mediaBitmap,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(LargeMediumCornerRadius))
-                                    .background(colorScheme.surfaceContainer)
-                                    .then(
-                                        if (aspectRatio < 1f) {
-                                            Modifier.height(300.dp * factor).aspectRatio(aspectRatio)
-                                        } else {
-                                            Modifier.fillMaxWidth(factor).aspectRatio(aspectRatio)
-                                        }
-                                    ),
-                                contentScale = ContentScale.Fit
-                            )
-                        }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = expanded && notification.actions.isNotEmpty(),
-                    enter = fadeIn() + expandVertically(animationSpec = spring(stiffness = 800f)),
-                    exit = fadeOut() + shrinkVertically(animationSpec = spring(stiffness = 800f))
-                ) {
-                    Column(modifier = Modifier.padding(top = LargestPadding)) {
-
-                        AnimatedVisibility(
-                            visible = selectedActionForReply != null,
-                            enter = fadeIn() + expandVertically(animationSpec = spring(stiffness = 800f)),
-                            exit = fadeOut() + shrinkVertically(animationSpec = spring(stiffness = 800f))
-                        ) {
-                            val keyboardScrollBlocker = remember {
+                            val blockPagerScrollActions = remember {
                                 object : NestedScrollConnection {
+                                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                        if (source == NestedScrollSource.UserInput && abs(available.x) > abs(available.y)) {
+                                            view.parent?.requestDisallowInterceptTouchEvent(true)
+                                        }
+                                        return Offset.Zero
+                                    }
+
                                     override fun onPostScroll(
                                         consumed: Offset,
                                         available: Offset,
                                         source: NestedScrollSource
                                     ): Offset {
-                                        return if (source == NestedScrollSource.UserInput) available else Offset.Zero
+                                        return if (source == NestedScrollSource.UserInput) {
+                                            Offset(x = available.x, y = 0f)
+                                        } else {
+                                            Offset.Zero
+                                        }
                                     }
                                 }
                             }
@@ -748,160 +863,64 @@ fun NotificationItem(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = LargeMediumPadding)
-                                    .nestedScroll(keyboardScrollBlocker),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .nestedScroll(blockPagerScrollActions)
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(MediumSpacer)
                             ) {
-                                val replyScrollState = rememberScrollState()
-                                val replyInteractionSource = remember { MutableInteractionSource() }
-                                val lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5)
-                                val fieldColors = TextFieldDefaults.colors(
-                                    focusedContainerColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.2f),
-                                    unfocusedContainerColor = colorScheme.surfaceContainerLowest.copy(alpha = 0.2f),
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent
-                                )
+                                notification.actions.forEach { action ->
+                                    @Suppress("DEPRECATION")
+                                    Surface(
+                                        onClick = {
+                                            if (action.remoteInput != null) {
+                                                if (selectedActionForReply == action) {
+                                                    selectedActionForReply = null
+                                                    onReplyOpen(null)
+                                                } else {
+                                                    selectedActionForReply = action
+                                                    replyState.setTextAndPlaceCursorAtEnd("")
+                                                    onReplyOpen(notification.key)
+                                                }
+                                            } else {
+                                                try {
+                                                    val options = if (Build.VERSION.SDK_INT >= 34) {
+                                                        ActivityOptions.makeBasic().apply {
+                                                            pendingIntentBackgroundActivityStartMode =
+                                                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                                                        }
+                                                    } else {
+                                                        null
+                                                    }
 
-                                BasicTextField(
-                                    state = replyState,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .focusRequester(focusRequester)
-                                        .padding(vertical = SmallPadding)
-                                        .clip(RoundedCornerShape(LargestCornerRadius))
-                                        .drawTextFieldScrollbar(replyScrollState, colorScheme.primary),
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurface),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                    onKeyboardAction = { sendReply() },
-                                    cursorBrush = SolidColor(colorScheme.primary),
-                                    lineLimits = lineLimits,
-                                    scrollState = replyScrollState,
-                                    interactionSource = replyInteractionSource,
-                                    decorator = TextFieldDefaults.decorator(
-                                        state = replyState,
-                                        enabled = true,
-                                        lineLimits = lineLimits,
-                                        outputTransformation = null,
-                                        interactionSource = replyInteractionSource,
-                                        placeholder = { Text(stringResource(R.string.type_message), fontSize = 13.sp) },
-                                        colors = fieldColors,
-                                        contentPadding = PaddingValues(horizontal = LargeMediumPadding, vertical = MediumPadding),
-                                        container = {
-                                            TextFieldDefaults.Container(
-                                                enabled = true,
-                                                isError = false,
-                                                interactionSource = replyInteractionSource,
-                                                colors = fieldColors,
-                                                shape = RoundedCornerShape(LargestCornerRadius)
+                                                    action.actionIntent?.send(context, 0, null, null, null, null, options?.toBundle())
+                                                } catch (_: Exception) {
+                                                    try {
+                                                        action.actionIntent?.send()
+                                                    } catch (_: Exception) {
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(LargeMediumCornerRadius),
+                                        color = if (selectedActionForReply == action) finalAppColor else Color.Transparent,
+                                        modifier = Modifier.height(BiggestSpacing)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = LargeMediumPadding),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = action.title,
+                                                color = if (selectedActionForReply == action) finalContrastColor else colorScheme.onSurface,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium
                                             )
                                         }
-                                    )
-                                )
-
-                                Surface(
-                                    onClick = { sendReply() },
-                                    shape = CircleShape,
-                                    color = finalAppColor,
-                                    modifier = Modifier.size(ExtraBigSpacing),
-                                    enabled = replyState.text.isNotEmpty()
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.Send,
-                                            contentDescription = stringResource(R.string.send),
-                                            tint = finalContrastColor,
-                                            modifier = Modifier.size(MediumIconSize).padding(start = 3.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        val blockPagerScrollActions = remember {
-                            object : NestedScrollConnection {
-                                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                                    if (source == NestedScrollSource.UserInput && abs(available.x) > abs(available.y)) {
-                                        view.parent?.requestDisallowInterceptTouchEvent(true)
-                                    }
-                                    return Offset.Zero
-                                }
-
-                                override fun onPostScroll(
-                                    consumed: Offset,
-                                    available: Offset,
-                                    source: NestedScrollSource
-                                ): Offset {
-                                    return if (source == NestedScrollSource.UserInput) {
-                                        Offset(x = available.x, y = 0f)
-                                    } else {
-                                        Offset.Zero
-                                    }
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .nestedScroll(blockPagerScrollActions)
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(MediumSpacer)
-                        ) {
-                            notification.actions.forEach { action ->
-                                @Suppress("DEPRECATION")
-                                Surface(
-                                    onClick = {
-                                        if (action.remoteInput != null) {
-                                            if (selectedActionForReply == action) {
-                                                selectedActionForReply = null
-                                                onReplyOpen(null)
-                                            } else {
-                                                selectedActionForReply = action
-                                                replyState.setTextAndPlaceCursorAtEnd("")
-                                                onReplyOpen(notification.key)
-                                            }
-                                        } else {
-                                            try {
-                                                val options = if (Build.VERSION.SDK_INT >= 34) {
-                                                    ActivityOptions.makeBasic().apply {
-                                                        pendingIntentBackgroundActivityStartMode =
-                                                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                                                    }
-                                                } else {
-                                                    null
-                                                }
-
-                                                action.actionIntent?.send(context, 0, null, null, null, null, options?.toBundle())
-                                            } catch (_: Exception) {
-                                                try {
-                                                    action.actionIntent?.send()
-                                                } catch (_: Exception) {
-                                                }
-                                            }
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(LargeMediumCornerRadius),
-                                    color = if (selectedActionForReply == action) finalAppColor else Color.Transparent,
-                                    modifier = Modifier.height(BiggestSpacing)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = LargeMediumPadding),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = action.title,
-                                            color = if (selectedActionForReply == action) finalContrastColor else colorScheme.onSurface,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
             }
         }
     }

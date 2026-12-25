@@ -15,9 +15,11 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -95,6 +97,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -160,12 +163,12 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toBitmap
-import com.xenon.mylibrary.R
 import com.xenon.mylibrary.res.MenuItem
 import com.xenon.mylibrary.res.XenonDropDown
 import com.xenon.mylibrary.values.BigSpacing
@@ -210,6 +213,12 @@ import com.xenonware.launcher.util.ClockFont
 import com.xenonware.launcher.util.ColorUtils
 import com.xenonware.launcher.util.PerfLog
 import com.xenonware.launcher.util.blockHorizontalPagerSwipe
+import com.xenonware.launcher.util.blur.BlurBackdrop
+import com.xenonware.launcher.util.blur.BlurBackdropLayer
+import com.xenonware.launcher.util.blur.LocalBlurArea
+import com.xenonware.launcher.util.blur.blurAreaBounds
+import com.xenonware.launcher.util.blur.rememberBlurArea
+import com.xenonware.launcher.util.blur.rememberStretchOverscroll
 import com.xenonware.launcher.util.family
 import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.sanitizeClockSizeScale
@@ -289,6 +298,7 @@ fun NotificationPage(
     calendarEvents: List<CalendarEvent>,
     hazeState: HazeState?,
     blurSetting: Boolean,
+    blurBackdrop: BlurBackdrop? = null,
     wallpaperDarkIcons: Boolean = false,
     headerDarkIcons: Boolean = wallpaperDarkIcons,
     onDismissNotification: (String) -> Unit,
@@ -342,7 +352,7 @@ fun NotificationPage(
     val offsets = remember { mutableStateMapOf<String, Float>() }
     val deleteButtonBounds = remember { mutableStateOf(Rect.Zero) }
 
-   val replyingNotificationKey by viewModel.replyingNotificationKey.collectAsState()
+    val replyingNotificationKey by viewModel.replyingNotificationKey.collectAsState()
 
     BackHandler(enabled = selectedPackage != null || showAtAGlanceMenu || showPageMenu || isGlanceExpanded) {
         if (showAtAGlanceMenu) showAtAGlanceMenu = false
@@ -550,7 +560,7 @@ fun NotificationPage(
         needed.coerceAtMost(maxShift)
     }
 
-   val contentShift = animateFloatAsState(
+    val contentShift = animateFloatAsState(
         targetValue = targetShiftPx,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -691,6 +701,9 @@ fun NotificationPage(
             )
         }
     ) {
+        if (blurBackdrop != null) {
+            BlurBackdropLayer(state = blurBackdrop)
+        }
         if (useLandscapeLayout) {
             Row(
                 modifier = Modifier
@@ -720,7 +733,7 @@ fun NotificationPage(
                                 onClick = {}
                             )
                     ) {
-                       Box(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
                             AtAGlance(
                                 currentTime = currentTime,
                                 currentDate = currentDate,
@@ -748,7 +761,7 @@ fun NotificationPage(
                             )
                         }
 
-                       if (pinModeActive || eventListShown) {
+                        if (pinModeActive || eventListShown) {
                             val pinButtonAlpha = if (pinModeActive || glanceKeepsNotifications) 1f else {
                                 ((glanceExpandProgress - 0.85f) / 0.15f).coerceIn(0f, 1f)
                             }
@@ -793,6 +806,8 @@ fun NotificationPage(
                         contentOffset = contentOffset,
                         overscrollConnection = hideKeyboardOnOverscroll,
                         onDismissNotification = onDismissNotification,
+                        blurBackdrop = blurBackdrop,
+                        fadeStartEdge = true,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
 
@@ -962,6 +977,8 @@ fun NotificationPage(
                                 overscrollConnection = hideKeyboardOnOverscroll,
                                 onDismissNotification = onDismissNotification,
                                 hazeState = if (blurSetting) hazeState else null,
+                                blurBackdrop = blurBackdrop,
+                                blurAlpha = { notificationContentAlpha },
                                 topContentReserve = portraitPinButtonTopReserve,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -1089,7 +1106,10 @@ private fun NotificationContent(
     overscrollConnection: NestedScrollConnection,
     onDismissNotification: (String) -> Unit,
     hazeState: HazeState? = null,
+    blurBackdrop: BlurBackdrop? = null,
     topContentReserve: Dp = 0.dp,
+    blurAlpha: () -> Float = { 1f },
+    fadeStartEdge: Boolean = false,
 ) {
     val context = LocalContext.current
 
@@ -1104,6 +1124,14 @@ private fun NotificationContent(
         label = label,
         modifier = modifier
     ) { targetState ->
+        val visibility = transition.animateFloat(
+            transitionSpec = {
+                tween(if (this.targetState == EnterExitState.Visible) 150 else 80)
+            },
+            label = "blurVisibility"
+        ) { if (it == EnterExitState.Visible) 1f else 0f }
+        val contentBlurAlpha = { blurAlpha() * visibility.value }
+
         when {
             targetState == "empty" -> {
                 EmptyNotificationsState(
@@ -1123,7 +1151,7 @@ private fun NotificationContent(
             }
             targetState == "muted" || targetState == "permanent" -> {
                 val list = if (targetState == "muted") mutedNotifications else permanentNotifications
-                NotificationLazyList(listState, contentOffset, overscrollConnection, topContentReserve) {
+                NotificationLazyList(listState, contentOffset, overscrollConnection, topContentReserve, blurBackdrop, contentBlurAlpha, fadeStartEdge) {
                     itemsIndexed(list, key = { _, it -> it.key }) { index, notification ->
                         val appColor = rememberAppColor(appsByPackage[notification.packageName])
 
@@ -1139,6 +1167,7 @@ private fun NotificationContent(
                             onReplyBoundsChanged = onReplyBounds,
                             onOffsetChanged = { offsets[notification.key] = it },
                             modifier = notificationItemAnimation(),
+                            blurBackdrop = blurBackdrop,
                             onOpen = { sendContentIntent(context, notification) },
                             onDismiss = { onDismissNotification(notification.key) },
                             forceRounded = true
@@ -1156,7 +1185,7 @@ private fun NotificationContent(
                     map.values.toList()
                 }
 
-                NotificationLazyList(listState, contentOffset, overscrollConnection, topContentReserve) {
+                NotificationLazyList(listState, contentOffset, overscrollConnection, topContentReserve, blurBackdrop, contentBlurAlpha, fadeStartEdge) {
                     groupedByApp.forEachIndexed { groupIndex, notificationsInGroup ->
                         itemsIndexed(notificationsInGroup, key = { _, it -> it.key }) { indexInGroup, notification ->
                             val isFirst = indexInGroup == 0
@@ -1180,6 +1209,7 @@ private fun NotificationContent(
                                 modifier = notificationItemAnimation().then(
                                     if (isLast && !isLastGroup) Modifier.padding(bottom = SmallerPadding) else Modifier
                                 ),
+                                blurBackdrop = blurBackdrop,
                                 onOpen = { sendContentIntent(context, notification) },
                                 onDismiss = { onDismissNotification(notification.key) }
                             )
@@ -1194,7 +1224,7 @@ private fun NotificationContent(
                     groupedNotifications[pkg]?.reversed() ?: emptyList()
                 }
 
-                NotificationLazyList(listState, contentOffset, overscrollConnection, topContentReserve) {
+                NotificationLazyList(listState, contentOffset, overscrollConnection, topContentReserve, blurBackdrop, contentBlurAlpha, fadeStartEdge) {
                     itemsIndexed(notificationsInGroup, key = { _, it -> it.key }) { index, notification ->
                         val offsetAbove = if (index > 0) offsets[notificationsInGroup[index - 1].key] ?: 0f else 0f
                         val offsetBelow = if (index < notificationsInGroup.size - 1) offsets[notificationsInGroup[index + 1].key] ?: 0f else 0f
@@ -1211,6 +1241,7 @@ private fun NotificationContent(
                             onReplyBoundsChanged = onReplyBounds,
                             onOffsetChanged = { offsets[notification.key] = it },
                             modifier = notificationItemAnimation(),
+                            blurBackdrop = blurBackdrop,
                             onOpen = { sendContentIntent(context, notification) },
                             onDismiss = { onDismissNotification(notification.key) }
                         )
@@ -1227,9 +1258,13 @@ private fun NotificationLazyList(
     modifier: Modifier,
     overscrollConnection: NestedScrollConnection,
     topReserve: Dp = 0.dp,
+    blurBackdrop: BlurBackdrop? = null,
+    blurAlpha: () -> Float = { 1f },
+    fadeStartEdge: Boolean = false,
     content: LazyListScope.() -> Unit
 ) {
     val edgeFade = LargestSpacing
+    val blurArea = rememberBlurArea(blurBackdrop, edgeFade, blurAlpha)
 
     Column(
         modifier = Modifier
@@ -1247,17 +1282,22 @@ private fun NotificationLazyList(
                 .fillMaxWidth(),
             contentAlignment = Alignment.BottomStart,
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .nestedScroll(overscrollConnection)
-                    .verticalEdgeFade(edgeFade)
-                    .drawVerticalScrollbar(listState, MaterialTheme.colorScheme.primary),
-                verticalArrangement = Arrangement.spacedBy(SmallerSpacer, Alignment.Bottom),
-                contentPadding = PaddingValues(top = LargestPadding, bottom = LargestPadding),
-                content = content
-            )
+            CompositionLocalProvider(LocalBlurArea provides blurArea) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .nestedScroll(overscrollConnection)
+                        .blurAreaBounds(blurArea)
+                        .verticalEdgeFade(edgeFade)
+                        .then(if (fadeStartEdge) Modifier.startEdgeFade(edgeFade) else Modifier)
+                        .drawVerticalScrollbar(listState, MaterialTheme.colorScheme.primary),
+                    overscrollEffect = rememberStretchOverscroll(),
+                    verticalArrangement = Arrangement.spacedBy(SmallerSpacer, Alignment.Bottom),
+                    contentPadding = PaddingValues(top = LargestPadding, bottom = LargestPadding),
+                    content = content
+                )
+            }
         }
     }
 }
@@ -1291,6 +1331,21 @@ private fun Modifier.verticalEdgeFade(fade: Dp): Modifier = this
             blendMode = BlendMode.DstIn
         )
     }
+
+private fun Modifier.startEdgeFade(fade: Dp): Modifier = drawWithContent {
+    drawContent()
+    val fadeWidth = fade.toPx()
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val edge = if (rtl) size.width else 0f
+    drawRect(
+        brush = Brush.horizontalGradient(
+            colors = listOf(Color.Transparent, Color.Black),
+            startX = edge,
+            endX = if (rtl) edge - fadeWidth else fadeWidth
+        ),
+        blendMode = BlendMode.DstIn
+    )
+}
 
 private fun Modifier.retainGlyph(hazeState: HazeState?): Modifier =
     if (hazeState == null) this else this.hazeSource(hazeState)

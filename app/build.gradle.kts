@@ -105,4 +105,7 @@ dependencies {
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.aidl)
     implementation(libs.shizuku.provider)
+
+    // Opens the non-SDK list so the per-region backdrop blur can reach ViewRootImpl's blur API.
+    implementation(libs.hiddenapibypass)
 }

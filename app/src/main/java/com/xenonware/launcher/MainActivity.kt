@@ -136,6 +136,7 @@ import com.xenonware.launcher.util.PerfLog
 import com.xenonware.launcher.util.WidgetConfig
 import com.xenonware.launcher.util.WidgetHostHolder
 import com.xenonware.launcher.util.WindowBlurBehind
+import com.xenonware.launcher.util.blur.rememberBlurBackdrop
 import com.xenonware.launcher.util.createCustomFontFamily
 import com.xenonware.launcher.util.glassContainerColor
 import com.xenonware.launcher.util.mainFontFamily
@@ -996,6 +997,7 @@ fun LauncherScreen(
         endless = infiniteScroll,
     )
     val hazeState = rememberHazeState()
+    val notificationBlurBackdrop = rememberBlurBackdrop()
     var showGridSizeDialog by remember { mutableStateOf(false) }
     val appDrawerIsWideScreen = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.width.toDp() >= 640.dp
@@ -1201,6 +1203,7 @@ fun LauncherScreen(
                                         calendarEvents = calendarEvents,
                                         hazeState = hazeState,
                                         blurSetting = blurSetting,
+                                        blurBackdrop = if (blurSetting && blurAvailable) notificationBlurBackdrop else null,
                                         wallpaperDarkIcons = wallpaperDarkIcons,
                                         headerDarkIcons = eventDarkForeground,
                                         onDismissNotification = { viewModel.dismissNotification(it) },

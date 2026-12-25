@@ -37,10 +37,10 @@
       </SelectionState>
       <SelectionState runConfigName="main">
         <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2026-12-24T08:29:13.275298200Z">
+        <DropdownSelection timestamp="2026-12-25T00:15:27.846250300Z">
           <Target type="DEFAULT_BOOT">
             <handle>
-              <DeviceId pluginId="LocalEmulator" identifier="path=C:\Users\nicob\.android\avd\Pixel_10_Pro_XL.avd" />
+              <DeviceId pluginId="PhysicalDevice" identifier="serial=LMF100EMW29cf7b9b" />
             </handle>
           </Target>
         </DropdownSelection>
@@ -59,10 +59,10 @@
       </SelectionState>
       <SelectionState runConfigName="Xenon-Commons.app">
         <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2026-10-15T06:52:44.711660800Z">
+        <DropdownSelection timestamp="2026-12-24T22:36:52.689239Z">
           <Target type="DEFAULT_BOOT">
             <handle>
-              <DeviceId pluginId="PhysicalDevice" identifier="serial=IKMB0522004669" />
+              <DeviceId pluginId="LocalEmulator" identifier="path=C:\Users\nicob\.android\avd\Pixel_10_Pro_XL.avd" />
             </handle>
           </Target>
         </DropdownSelection>
