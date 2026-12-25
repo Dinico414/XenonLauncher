@@ -1,20 +1,29 @@
 package com.xenonware.launcher.weather.source
 
+import android.content.Context
+
 /**
  * The set of weather origins the launcher knows about.
  *
- * To add an Overcast-fed source, implement [WeatherSource] and append it to [all]. Everything
- * else (settings picker, refresh loop, cache) reads from here, so no other file needs to change.
+ * Selection is automatic: as soon as Overcast is installed, the launcher switches to it so that
+ * the user's weather sources, units, and icon style flow directly into Glancly and At a Glance.
+ * Without Overcast it falls back to the built-in Open-Meteo source.
  */
 object WeatherSourceRegistry {
-    val all: List<WeatherSource> = listOf(
-        OpenMeteoWeatherSource(),
-    )
 
-    val default: WeatherSource get() = all.first()
+    val default: WeatherSource = OpenMeteoWeatherSource()
 
-    fun byId(id: String?): WeatherSource = all.firstOrNull { it.id == id } ?: default
+    /**
+     * Picks the source for the current device state.
+     *
+     * Overcast wins whenever it is installed — no setting required.
+     */
+    fun resolve(context: Context, savedId: String?): WeatherSource =
+        if (OvercastContract.isInstalled(context)) OvercastWeatherSource(context) else byId(savedId)
 
-    /** Sources the user can actually pick right now. */
-    fun available(): List<WeatherSource> = all.filter { it.isAvailable }
+    /** Sources that do not depend on another app being installed. */
+    fun builtIn(): List<WeatherSource> = listOf(default)
+
+    fun byId(id: String?): WeatherSource =
+        builtIn().firstOrNull { it.id == id } ?: default
 }

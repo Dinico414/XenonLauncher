@@ -33,6 +33,8 @@ object WeatherPresentation {
             maxTemp = "$high°$unit",
             minTemp = "$low°$unit",
             dailyCondition = dailyCondition(live, language),
+            iconUri = live.iconUri,
+            iconTintable = live.iconTintable,
         )
     }
 

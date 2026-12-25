@@ -23,6 +23,10 @@
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="moe.shizuku.privileged.api.permission.BIND_SHIZUKU_SERVICE" />
 
+    <!-- Overcast's weather API. The permission is defined by Overcast, so it only resolves
+         once that app is installed; the user grants it at runtime. -->
+    <uses-permission android:name="com.sameerasw.overcast.permission.READ_WEATHER" />
+
     <application
         android:name=".XenonApplication"
         android:allowBackup="true"
@@ -125,6 +129,14 @@
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <receiver
+            android:name=".weather.OvercastWeatherReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.sameerasw.overcast.action.WEATHER_UPDATED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".accessibility.XenonAccessibilityService"

@@ -164,7 +164,9 @@ class LauncherCache(context: Context) {
                     condition = o.getString("condition"),
                     maxTemp = o.nullableString("maxTemp"),
                     minTemp = o.nullableString("minTemp"),
-                    dailyCondition = o.nullableString("dailyCondition")
+                    dailyCondition = o.nullableString("dailyCondition"),
+                    iconUri = o.nullableString("iconUri"),
+                    iconTintable = o.optBoolean("iconTintable", false)
                 ),
                 fetchedAt = o.getLong("fetchedAt"),
                 unitKey = o.optString("unitKey", "")
@@ -182,6 +184,8 @@ class LauncherCache(context: Context) {
             state.maxTemp?.let { put("maxTemp", it) }
             state.minTemp?.let { put("minTemp", it) }
             state.dailyCondition?.let { put("dailyCondition", it) }
+            state.iconUri?.let { put("iconUri", it) }
+            put("iconTintable", state.iconTintable)
             put("fetchedAt", fetchedAt)
             put("unitKey", unitKey)
         }

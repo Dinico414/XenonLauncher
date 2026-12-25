@@ -48,7 +48,8 @@ import com.xenon.mylibrary.values.SmallerPadding
 import com.xenonware.launcher.ui.res.dock.StatusCounters
 import com.xenonware.launcher.util.fitScale
 import com.xenonware.launcher.util.mainFontFamily
-import com.xenonware.launcher.weather.icons.rememberWeatherIconRes
+import com.xenonware.launcher.weather.WeatherIcon
+import com.xenonware.launcher.weather.stockWeatherIconRes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -68,6 +69,8 @@ fun Glancly(
     date: String,
     temperature: String,
     condition: String,
+    weatherIconUri: String? = null,
+    weatherIconTintable: Boolean = false,
     notificationCount: Int,
     calendarEventCount: Int = 0,
     onTimeClick: () -> Unit,
@@ -91,8 +94,6 @@ fun Glancly(
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         hour in 6..18
     }
-
-    val weatherRes = rememberWeatherIconRes(condition, isDay)
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(MediumSpacer),
@@ -137,7 +138,9 @@ fun Glancly(
             WeatherRow(
                 temperature = temperature.replace("+", ""),
                 condition = condition,
-                weatherRes = weatherRes,
+                isDay = isDay,
+                weatherIconUri = weatherIconUri,
+                weatherIconTintable = weatherIconTintable,
                 contentColor = contentColor,
                 onClick = {
                     triggerPillRipple()
@@ -244,7 +247,9 @@ private fun ClockColumn(
 private fun WeatherRow(
     temperature: String,
     condition: String,
-    weatherRes: Int,
+    isDay: Boolean,
+    weatherIconUri: String?,
+    weatherIconTintable: Boolean,
     contentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -278,18 +283,23 @@ private fun WeatherRow(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.Center) {
-                // Shadow
-                Image(
-                    painter = painterResource(id = weatherRes),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.1f)),
-                    modifier = Modifier.size(ExtraLargestSpacing * scale)
-                )
-                // Real icon
-                Image(
-                    painter = painterResource(id = weatherRes),
-                    contentDescription = condition,
-                    modifier = Modifier.size(ExtraLargerSpacing * scale)
+                if (weatherIconUri == null) {
+                    // The stock set is flat silhouettes, so a soft shadow helps them sit on the pill.
+                    // Overcast's icons carry their own shading, so they skip it.
+                    Image(
+                        painter = painterResource(id = stockWeatherIconRes(condition, isDay)),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.1f)),
+                        modifier = Modifier.size(ExtraLargestSpacing * scale)
+                    )
+                }
+                WeatherIcon(
+                    condition = condition,
+                    isDay = isDay,
+                    iconUri = weatherIconUri,
+                    iconTintable = weatherIconTintable,
+                    tintColor = contentColor,
+                    modifier = Modifier.size(ExtraLargerSpacing * scale),
                 )
             }
             Spacer(Modifier.width(SmallSpacer * scale))

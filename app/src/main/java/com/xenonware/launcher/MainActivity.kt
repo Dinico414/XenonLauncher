@@ -612,6 +612,8 @@ class MainActivity : ComponentActivity() {
                     currentDate = currentTime.format(viewModel.dateFormatter),
                     weatherTemp = weatherState.temperature,
                     weatherCondition = weatherState.condition,
+                    weatherIconUri = weatherState.iconUri,
+                    weatherIconTintable = weatherState.iconTintable,
                     notificationCount = notificationCount,
                     notifications = notifications,
                     badgeType = badgeType,
@@ -931,6 +933,8 @@ fun LauncherScreen(
     currentDate: String,
     weatherTemp: String,
     weatherCondition: String,
+    weatherIconUri: String? = null,
+    weatherIconTintable: Boolean = false,
     notificationCount: Int,
     notifications: List<LauncherNotification>,
     badgeType: Int,
@@ -1350,6 +1354,8 @@ fun LauncherScreen(
                     currentDate = currentDate,
                     weatherTemp = weatherTemp,
                     weatherCondition = weatherCondition,
+                    weatherIconUri = weatherIconUri,
+                    weatherIconTintable = weatherIconTintable,
                     onAppClick = onAppClick,
                     onFabClick = {
                         if (isImeVisible) {

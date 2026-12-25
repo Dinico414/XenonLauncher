@@ -376,27 +376,6 @@ class SharedPreferenceManager(context: Context) : PagePreferences {
         get() = prefs.getString("weather_api_key", "") ?: ""
         set(value) = prefs.edit { putString("weather_api_key", value) }
 
-    /**
-     * Opt-in switch for the Overcast icon rebuild. When false (the default) the launcher draws
-     * exactly the weather icons it always has.
-     */
-    var weatherOvercastIconsEnabled: Boolean
-        get() = prefs.getBoolean("weather_overcast_icons_enabled", false)
-        set(value) = prefs.edit { putBoolean("weather_overcast_icons_enabled", value) }
-
-    /**
-     * Which [com.xenonware.launcher.weather.icons.OvercastIconStyle] is active once the rebuild is
-     * enabled. Empty means the style's own default.
-     */
-    var weatherOvercastIconStyle: String
-        get() = prefs.getString("weather_overcast_icon_style", "") ?: ""
-        set(value) = prefs.edit { putString("weather_overcast_icon_style", value) }
-
-    /** Whether the icons are tinted in the accent colour (tintable styles only). */
-    var weatherOvercastIconsTinted: Boolean
-        get() = prefs.getBoolean("weather_overcast_icons_tinted", false)
-        set(value) = prefs.edit { putBoolean("weather_overcast_icons_tinted", value) }
-
     var fontType: Int
         get() = prefs.getInt("font_type", 0)
         set(value) = prefs.edit { putInt("font_type", value) }

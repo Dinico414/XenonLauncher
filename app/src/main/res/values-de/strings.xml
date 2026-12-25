@@ -1,4 +1,4 @@
-<resources>
+﻿<resources>
     <string name="app_name">Xenon Launcher</string>
     <string name="accessibility_service_description">Benötigt, um den Bildschirm über eine Geste zu sperren.</string>
     <string name="settings">Einstellungen</string>
@@ -375,19 +375,11 @@
     <string name="temp_unit">Temperatureinheit</string>
     <string name="temp_unit_description">Wählen Sie die bevorzugte Einheit für die Temperaturanzeige.</string>
     <string name="celsius">Celsius (°C)</string>
+    <string name="overcast_weather_access">Overcast-Wetter</string>
+    <string name="grant_overcast_weather">Berechtigung erteilen</string>
+    <string name="overcast_weather_permission_prompt">Overcast-Wetter verfügbar. Tippe, um die Berechtigung zu erteilen.</string>
     <string name="fahrenheit">Fahrenheit (°F)</string>
     <string name="no_weather_data">keine Wetterdaten</string>
-
-    <!-- Overcast icon rebuild (temporary opt-in) -->
-    <string name="overcast_icons">Overcast-Symbole</string>
-    <string name="overcast_icons_temporary">Vorübergehend</string>
-    <string name="overcast_icons_description">Wettersymbole und Optik von Overcast verwenden</string>
-    <string name="overcast_icons_description_on">Overcast-Umbau aktiv · %1$s</string>
-    <string name="overcast_icons_not_installed">Overcast ist nicht installiert</string>
-    <string name="overcast_icons_not_installed_description">Installiere Overcast, um die Wettersymbole freizuschalten</string>
-    <string name="overcast_icon_style">Overcast-Symbolstil</string>
-    <string name="overcast_icons_tint">Symbole tönen</string>
-    <string name="overcast_icons_tint_description">Tönbare Stile in der Akzentfarbe zeichnen</string>
     <string name="select_shortcut">Verknüpfung wählen</string>
     <string name="font_settings">Schriftarten</string>
     <string name="font_settings_description">Schriftart auswählen und variable Achsen anpassen</string>

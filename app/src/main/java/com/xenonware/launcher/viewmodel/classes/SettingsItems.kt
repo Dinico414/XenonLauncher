@@ -40,7 +40,6 @@ import com.xenonware.launcher.presentation.sign_in.GoogleAuthUiClient
 import com.xenonware.launcher.presentation.sign_in.SignInState
 import com.xenonware.launcher.viewmodel.LauncherViewModel
 import com.xenonware.launcher.viewmodel.SettingsViewModel
-import com.xenonware.launcher.weather.icons.OvercastIconStyle
 import com.xenon.mylibrary.values.SmallSpacer
 
 @Composable
@@ -269,58 +268,6 @@ fun SettingsItems(
                     mainContextFont = mainContextFont,
                     subContextFont = subContextFont
                 )
-            }
-        }
-
-        // --- Overcast icons (temporary, only when the Overcast app is installed) ---
-        val overcastInstalled by viewModel.overcastInstalled.collectAsState()
-        val overcastIconsEnabled by viewModel.overcastIconsEnabled.collectAsState()
-        val overcastIconStyle by viewModel.overcastIconStyle.collectAsState()
-        val overcastIconsTinted by viewModel.overcastIconsTinted.collectAsState()
-
-        if (overcastInstalled) {
-            SettingsGroup {
-                item {
-                    SettingsSwitchTile(
-                        title = stringResource(string.overcast_icons) + " (" + stringResource(string.overcast_icons_temporary) + ")",
-                        subtitle = if (overcastIconsEnabled)
-                            stringResource(
-                                string.overcast_icons_description_on,
-                                OvercastIconStyle.fromId(overcastIconStyle).label,
-                            )
-                        else stringResource(string.overcast_icons_description),
-                        checked = overcastIconsEnabled,
-                        onCheckedChange = { viewModel.setOvercastIconsEnabled(it) },
-                        onClick = { viewModel.setOvercastIconsEnabled(!overcastIconsEnabled) },
-                        icon = { Icon(painterResource(R.drawable.ic_weater), null, tint = tileSubtitleColor) },
-                        mainContextFont = mainContextFont,
-                        subContextFont = subContextFont
-                    )
-                }
-                if (overcastIconsEnabled) {
-                    item {
-                        SettingsTile(
-                            title = stringResource(string.overcast_icon_style),
-                            subtitle = OvercastIconStyle.fromId(overcastIconStyle).label,
-                            onClick = { viewModel.setShowOvercastIconsDialog(true) },
-                            icon = { Icon(painterResource(R.drawable.ic_themes), null, tint = tileSubtitleColor) },
-                            mainContextFont = mainContextFont,
-                            subContextFont = subContextFont
-                        )
-                    }
-                    item {
-                        SettingsSwitchTile(
-                            title = stringResource(string.overcast_icons_tint),
-                            subtitle = stringResource(string.overcast_icons_tint_description),
-                            checked = overcastIconsTinted,
-                            onCheckedChange = { viewModel.setOvercastIconsTinted(it) },
-                            onClick = { viewModel.setOvercastIconsTinted(!overcastIconsTinted) },
-                            icon = { Icon(painterResource(R.drawable.ic_tune), null, tint = tileSubtitleColor) },
-                            mainContextFont = mainContextFont,
-                            subContextFont = subContextFont
-                        )
-                    }
-                }
             }
         }
 

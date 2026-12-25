@@ -97,7 +97,11 @@ import com.xenonware.launcher.util.normalizeIcon
 import com.xenonware.launcher.util.orderedDefaultDockPackages
 import com.xenonware.launcher.util.widgetPageCount
 import com.xenonware.launcher.weather.WeatherPresentation
+import com.xenonware.launcher.weather.WeatherRefreshSignal
 import com.xenonware.launcher.weather.model.WeatherLocation
+import com.xenonware.launcher.weather.source.OpenMeteoWeatherSource
+import com.xenonware.launcher.weather.source.OvercastContract
+import com.xenonware.launcher.weather.source.OvercastWeatherSource
 import com.xenonware.launcher.weather.model.WeatherSnapshot
 import com.xenonware.launcher.weather.source.WeatherSourceException
 import com.xenonware.launcher.weather.source.WeatherSourceRegistry
@@ -141,6 +145,10 @@ data class WeatherState(
     val maxTemp: String? = null,
     val minTemp: String? = null,
     val dailyCondition: String? = null,
+    /** Overcast's icon for the current condition, as a content URI. Null for other sources. */
+    val iconUri: String? = null,
+    /** True when [iconUri] is a single-colour glyph that should be tinted by the caller. */
+    val iconTintable: Boolean = false,
 )
 
 data class CalendarInfo(
@@ -798,6 +806,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     )
     val weatherState: StateFlow<WeatherState> = _weatherState
 
+    private val _missingOvercastPermission = MutableStateFlow(false)
+    val missingOvercastPermission: StateFlow<Boolean> = _missingOvercastPermission
+
     private val _batteryLevel = MutableStateFlow(1f)
     val batteryLevel: StateFlow<Float> = _batteryLevel
 
@@ -869,6 +880,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val dateFormatter: DateTimeFormatter? = DateTimeFormatter.ofPattern("EEE, MMM d")
 
     private var calendarObserver: ContentObserver? = null
+    private var overcastWeatherObserver: ContentObserver? = null
 
     private val timeTickReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -909,6 +921,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         loadAvailableCalendars()
         loadCalendarEvents()
         setupCalendarObserver()
+        setupOvercastObserver()
         updateNextAlarm()
 
         val application = getApplication<Application>()
@@ -1020,6 +1033,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         calendarObserver?.let {
             try { application.contentResolver.unregisterContentObserver(it) } catch (_: Exception) {}
         }
+        overcastWeatherObserver?.let {
+            try { application.contentResolver.unregisterContentObserver(it) } catch (_: Exception) {}
+        }
     }
 
     // ---------------------------------------------------------------------------------
@@ -1042,10 +1058,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             while (true) {
                 _isForeground.first { it }
 
+                val context = getApplication<Application>()
+                val overcast = OvercastContract.isInstalled(context)
+
                 val age = System.currentTimeMillis() - lastWeatherFetch
-                val fresh = age in 0 until WEATHER_TTL_MS && lastWeatherKey == currentWeatherKey()
+                val fresh = !overcast && (age in 0 until WEATHER_TTL_MS && lastWeatherKey == currentWeatherKey())
                 if (fresh) {
-                    delay((WEATHER_TTL_MS - age).milliseconds)
+                    // Overcast tells us when it has new weather, so wait on that too rather than
+                    // sleeping the whole TTL out.
+                    val signaled = withTimeoutOrNull((WEATHER_TTL_MS - age).milliseconds) {
+                        WeatherRefreshSignal.requests.first()
+                        true
+                    } ?: false
+                    if (signaled) {
+                        updateWeatherOnce()
+                    }
                     continue
                 }
 
@@ -1067,19 +1094,57 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      * Overcast-fed source later needs no change here.
      */
     private suspend fun updateWeatherOnce(): Boolean {
-        val location = getDeviceLocation() ?: return false
+        val context = getApplication<Application>()
+        val overcastInstalled = OvercastContract.isInstalled(context)
+        val hasOvercastPerm = OvercastContract.hasPermission(context)
+
+        val source = if (overcastInstalled) {
+            if (hasOvercastPerm) {
+                _missingOvercastPermission.value = false
+                OvercastWeatherSource(context)
+            } else {
+                _missingOvercastPermission.value = true
+                OpenMeteoWeatherSource()
+            }
+        } else {
+            _missingOvercastPermission.value = false
+            WeatherSourceRegistry.resolve(context, prefManager.weatherSourceId)
+        }
+
+        // Overcast does its own locating and refreshes on the user's schedule; the launcher
+        // must not ask for location just to read it.
+        val location = if (source.id == OvercastContract.ID) {
+            WeatherLocation(0.0, 0.0)
+        } else {
+            getDeviceLocation()?.let { WeatherLocation(it.latitude, it.longitude) } ?: return false
+        }
 
         return try {
-            val source = WeatherSourceRegistry.byId(prefManager.weatherSourceId)
             val snapshot = source.fetch(
-                location = WeatherLocation(location.latitude, location.longitude),
+                location = location,
                 apiKey = prefManager.weatherApiKey.takeIf { it.isNotBlank() },
             )
             publishSnapshot(snapshot)
             true
         } catch (e: WeatherSourceException) {
             Log.w(TAG, "Weather source failed: ${e.reason} ${e.message}")
-            false
+            if (source.id == OvercastContract.ID) {
+                try {
+                    val fallback = OpenMeteoWeatherSource()
+                    val fallbackLoc = getDeviceLocation()?.let { WeatherLocation(it.latitude, it.longitude) }
+                    if (fallbackLoc != null) {
+                        val snapshot = fallback.fetch(fallbackLoc, null)
+                        publishSnapshot(snapshot)
+                        true
+                    } else {
+                        false
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+            } else {
+                false
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Weather update failed: ${e.javaClass.simpleName}: ${e.message}")
             false
@@ -1093,6 +1158,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             metric = isMetric(),
             language = appLanguage(),
         )
+        // A snapshot without an icon URI means the source is not Overcast, so drop any stale one.
         _weatherState.value = state
 
         val now = System.currentTimeMillis()
@@ -2371,6 +2437,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "Could not register calendar observer", e)
+            }
+        }
+    }
+
+    private fun setupOvercastObserver() {
+        if (overcastWeatherObserver == null) {
+            val context = getApplication<Application>()
+            overcastWeatherObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean, uri: Uri?) {
+                    WeatherRefreshSignal.requestRefresh()
+                }
+            }
+            try {
+                val overcastUri = Uri.parse("content://com.sameerasw.overcast.weather")
+                context.contentResolver.registerContentObserver(
+                    overcastUri,
+                    true,
+                    overcastWeatherObserver!!
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Could not register Overcast weather observer", e)
             }
         }
     }

@@ -1,4 +1,4 @@
-<resources>
+﻿<resources>
     <string name="app_name">Xenon Launcher</string>
     <string name="accessibility_service_description">Needed to lock the screen via tap gesture.</string>
     <string name="default_web_client_id" translatable="false">YOUR_CLIENT_ID</string>
@@ -377,19 +377,11 @@
     <string name="temp_unit">Temperature Unit</string>
     <string name="temp_unit_description">Select the preferred unit for temperature display.</string>
     <string name="celsius">Celsius (°C)</string>
+    <string name="overcast_weather_access">Overcast Weather</string>
+    <string name="grant_overcast_weather">Grant Permission</string>
+    <string name="overcast_weather_permission_prompt">Overcast weather available. Tap to grant permission.</string>
     <string name="fahrenheit">Fahrenheit (°F)</string>
     <string name="no_weather_data">no weather data</string>
-
-    <!-- Overcast icon rebuild (temporary opt-in) -->
-    <string name="overcast_icons">Overcast Icons</string>
-    <string name="overcast_icons_temporary">Temporary</string>
-    <string name="overcast_icons_description">Use Overcast\'s weather icon library and its look</string>
-    <string name="overcast_icons_description_on">Overcast rebuild active · %1$s</string>
-    <string name="overcast_icons_not_installed">Overcast is not installed</string>
-    <string name="overcast_icons_not_installed_description">Install Overcast to unlock its weather icons</string>
-    <string name="overcast_icon_style">Overcast Icon Style</string>
-    <string name="overcast_icons_tint">Tint Icons</string>
-    <string name="overcast_icons_tint_description">Draw tintable styles in the accent colour</string>
     <string name="select_shortcut">Select Shortcut</string>
     <string name="font_settings">Fonts</string>
     <string name="font_settings_description">Choose font and customize variable axes</string>

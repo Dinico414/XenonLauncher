@@ -228,7 +228,7 @@ import com.xenonware.launcher.viewmodel.CalendarEvent
 import com.xenonware.launcher.viewmodel.CalendarInfo
 import com.xenonware.launcher.viewmodel.LauncherViewModel
 import com.xenonware.launcher.viewmodel.WeatherState
-import com.xenonware.launcher.weather.icons.rememberWeatherIconRes
+import com.xenonware.launcher.weather.WeatherIcon
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
@@ -1659,17 +1659,20 @@ private fun WeatherBlock(
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val (conditionText, tempText) = rememberWeatherLine(weatherState, mode)
-    val iconRes = rememberWeatherIconRes(conditionText, isDay = mode == WeatherViewMode.TODAY || isDay)
+    val weatherIsDay = mode == WeatherViewMode.TODAY || isDay
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.fillMaxWidth()
     ) {
-        Image(
-            painter = painterResource(id = iconRes),
-            contentDescription = null,
-            modifier = Modifier.size(BigSpacing)
+        WeatherIcon(
+            condition = conditionText,
+            isDay = weatherIsDay,
+            iconUri = weatherState.iconUri,
+            iconTintable = weatherState.iconTintable,
+            tintColor = baseColor,
+            modifier = Modifier.size(BigSpacing),
         )
 
         Column(
