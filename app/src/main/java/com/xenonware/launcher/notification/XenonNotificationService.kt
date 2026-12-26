@@ -1,6 +1,7 @@
 package com.xenonware.launcher.notification
 
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
@@ -31,16 +32,6 @@ class XenonNotificationService : NotificationListenerService() {
                 Log.w(TAG, "SecurityException canceling all notifications", e)
             } catch (e: Throwable) {
                 Log.e(TAG, "Error canceling all notifications", e)
-            }
-        }
-
-        fun dismissNotifications(keys: List<String>) {
-            keys.forEach { key ->
-                try {
-                    instance?.cancelNotification(key)
-                } catch (e: Throwable) {
-                    Log.e(TAG, "Error canceling notification: $key", e)
-                }
             }
         }
 
@@ -89,8 +80,12 @@ class XenonNotificationService : NotificationListenerService() {
                 active.find { sbn ->
                     val extras = sbn.notification.extras
                     @Suppress("DEPRECATION")
-                    val session = extras.getParcelable(android.app.Notification.EXTRA_MEDIA_SESSION) as? android.media.session.MediaSession.Token
-                        ?: extras.getParcelable(android.app.Notification.EXTRA_MEDIA_SESSION, android.media.session.MediaSession.Token::class.java)
+                    val session = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        extras.getParcelable(android.app.Notification.EXTRA_MEDIA_SESSION) as? android.media.session.MediaSession.Token
+                            ?: extras.getParcelable(android.app.Notification.EXTRA_MEDIA_SESSION, android.media.session.MediaSession.Token::class.java)
+                    } else {
+                        TODO("VERSION.SDK_INT < TIRAMISU")
+                    }
                     session == token
                 }
             } catch (e: Throwable) {
@@ -144,7 +139,7 @@ class XenonNotificationService : NotificationListenerService() {
             } catch (_: Throwable) {
                 false
             }
-            if (has) predicate(sbn, ranking) else false
+            has && predicate(sbn, ranking)
         }.map { it.key }
 
         if (keys.isEmpty()) return

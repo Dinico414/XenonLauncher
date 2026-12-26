@@ -633,13 +633,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val usable = withContext(Dispatchers.IO) { PrivilegedShell.isUsable() }
             _hasPrivilegedShell.value = usable
-            val surface = withContext(Dispatchers.IO) { AppBubble.isSurfaceAvailable() }
-            if (!surface) {
-                _bubbleSupported.value = false
-                return@launch
+            _bubbleSupported.value = withContext(Dispatchers.IO) {
+                AppBubble.isDeviceSupported(privilegedUsable = usable)
             }
-
-            _bubbleSupported.value = !usable || withContext(Dispatchers.IO) { AppBubble.isSupported() }
         }
     }
 

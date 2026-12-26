@@ -49,11 +49,6 @@ class WidgetHostHolder(private val context: Context) {
         appliedSizes.remove(appWidgetId)
         return view
     }
-
-    /**
-     * Reports the widget's size to its provider, but only when it actually changed. Re-sending it
-     * on every composition can make the provider push fresh RemoteViews.
-     */
     fun applySize(appWidgetId: Int, view: AppWidgetHostView, widthDp: Int, heightDp: Int) {
         if (widthDp <= 0 || heightDp <= 0) return
         val target = widthDp to heightDp
@@ -63,28 +58,17 @@ class WidgetHostHolder(private val context: Context) {
             view.updateAppWidgetSize(Bundle(), listOf(SizeF(widthDp.toFloat(), heightDp.toFloat())))
         }
     }
-
     fun allocateAppWidgetId(): Int = host.allocateAppWidgetId()
-
-    /**
-     * Opens the provider's configuration activity. Goes through the system, so it also works
-     * when the provider didn't export that activity (most don't). The result is delivered to
-     * the Activity's onActivityResult with [requestCode].
-     */
     fun startConfigureActivity(activity: Activity, appWidgetId: Int, requestCode: Int): Boolean =
         runCatching {
             host.startAppWidgetConfigureActivityForResult(activity, appWidgetId, 0, requestCode, null)
         }.onFailure {
             Log.w(TAG, "Could not open configure activity for $appWidgetId", it)
         }.isSuccess
-
-    /** Removes the widget permanently: drops its view and frees the id. */
     fun deleteWidget(appWidgetId: Int) {
         forget(appWidgetId)
         runCatching { host.deleteAppWidgetId(appWidgetId) }
     }
-
-    /** Drops cached views for widgets that are no longer in the layout. */
     fun retainOnly(appWidgetIds: Set<Int>) {
         views.keys.filter { it !in appWidgetIds }.forEach(::forget)
     }
@@ -106,7 +90,6 @@ class WidgetHostHolder(private val context: Context) {
         listening = false
     }
 
-    /** Stops listening and releases every view. Called when the owning composition goes away. */
     fun destroy() {
         stopListening()
         views.keys.toList().forEach(::forget)
@@ -118,10 +101,6 @@ class WidgetHostHolder(private val context: Context) {
     }
 }
 
-/**
- * A [WidgetHostHolder] that lives as long as the calling composition and listens for widget
- * updates while the Activity is started, like Launcher3.
- */
 @Composable
 fun rememberWidgetHost(): WidgetHostHolder {
     val context = LocalContext.current

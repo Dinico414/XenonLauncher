@@ -417,7 +417,7 @@
     <string name="bubble_shortcut_description">Adds a Bubble action below Freeform window in the app menu.</string>
     <string name="bubble_shortcut_needs_privilege">Needs Shizuku or root. Tap to request access.</string>
     <string name="bubble_shortcut_granted">Ready. Bubbles must also be enabled in Settings.</string>
-    <string name="bubble_shortcut_unsupported">Not supported on this Android version. Bubbles need Android 13 or newer.</string>
+    <string name="bubble_shortcut_unsupported">Not supported on this device. Bubbles need Android 17 or newer and a system that allows them.</string>
     <string name="freeform">Freeform window</string>
     <string name="freeform_shortcut">Open in freeform window</string>
     <string name="freeform_shortcut_description">Adds a Freeform window action below Split screen in the app menu. Apps open in a floating window you can move, resize and close.</string>

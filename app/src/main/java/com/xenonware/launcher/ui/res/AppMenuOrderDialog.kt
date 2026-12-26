@@ -59,7 +59,8 @@ import com.xenonware.launcher.util.LocalSubFontFamily
 fun AppMenuOrderDialog(
     initialOrder: List<String>,
     onDismiss: () -> Unit,
-    onSave: (List<String>) -> Unit
+    onSave: (List<String>) -> Unit,
+    bubbleSupported: Boolean = true,
 ) {
     val items = remember { mutableStateListOf<String>().apply { addAll(initialOrder) } }
     val mainFont = LocalMainFontFamily.current
@@ -132,11 +133,20 @@ fun AppMenuOrderDialog(
                         AppMenuItem.REMOVE_SHORTCUT -> Icons.Rounded.LinkOff
                     }
 
+                    // The Bubble entry can be reordered even where the platform will never
+                    // show it, so say so instead of presenting an action the app menu can
+                    // never produce — the settings tile explains the same limitation.
+                    val unavailable = menuItem == AppMenuItem.BUBBLE && !bubbleSupported
+
                     OrderItem(
                         label = label,
                         icon = icon,
                         onMoveUp = if (index > 0) { { items.move(index, index - 1) } } else null,
-                        onMoveDown = if (index < items.size - 1) { { items.move(index, index + 1) } } else null
+                        onMoveDown = if (index < items.size - 1) { { items.move(index, index + 1) } } else null,
+                        note = if (unavailable) {
+                            stringResource(R.string.bubble_shortcut_unsupported)
+                        } else null,
+                        muted = unavailable,
                     )
                 }
             }
@@ -155,8 +165,15 @@ private fun OrderItem(
     label: String,
     icon: ImageVector,
     onMoveUp: (() -> Unit)?,
-    onMoveDown: (() -> Unit)?
+    onMoveDown: (() -> Unit)?,
+    note: String? = null,
+    muted: Boolean = false,
 ) {
+    val contentColor = if (muted) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -165,13 +182,31 @@ private fun OrderItem(
             .padding(LargeMediumPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(MediumSpacer))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f)
+        Icon(
+            icon,
+            null,
+            modifier = Modifier.size(24.dp),
+            tint = if (muted) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
         )
+        Spacer(Modifier.width(MediumSpacer))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = contentColor,
+            )
+            if (note != null) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         
         Row {
             if (onMoveUp != null) {

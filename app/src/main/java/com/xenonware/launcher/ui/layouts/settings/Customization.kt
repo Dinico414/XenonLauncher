@@ -218,13 +218,15 @@ fun CustomizationLayout(
 
         if (showAppMenuOrderDialog) {
             val currentOrder by viewModel.appMenuOrder.collectAsState()
+            val bubbleSupported by viewModel.bubbleSupported.collectAsState()
             AppMenuOrderDialog(
                 initialOrder = currentOrder,
                 onDismiss = { viewModel.setShowAppMenuOrderDialog(false) },
                 onSave = { newOrder ->
                     viewModel.setAppMenuOrder(newOrder)
                     viewModel.setShowAppMenuOrderDialog(false)
-                }
+                },
+                bubbleSupported = bubbleSupported,
             )
         }
 

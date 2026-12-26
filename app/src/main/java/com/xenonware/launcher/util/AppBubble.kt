@@ -1,8 +1,8 @@
 package com.xenonware.launcher.util
 
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
 
 object AppBubble {
 
@@ -17,45 +17,35 @@ object AppBubble {
         WM_SHELL_COMMAND to "wm shell help 2>&1 | grep -q addBubble",
     )
 
+    /** Bubbles reached general availability in Android 13; older releases have no command. */
+    val isPlatformSupported: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
     @Volatile private var commandPrefix: String? = null
     @Volatile private var probedAt: Long = 0L
 
-    @Volatile private var surfaceExists: Boolean? = null
-    @Volatile private var surfaceProbedAt: Long = 0L
+    /**
+     * Probes the privileged `addBubble` command. Answers false without privileged access, so
+     * callers that need to tell "no access yet" apart from "not on this device" must use
+     * [isDeviceSupported] instead.
+     */
+    fun isSupported(): Boolean = isPlatformSupported && resolveCommand() != null
 
-    fun isSupported(): Boolean = resolveCommand() != null
-
-    fun isSurfaceAvailable(): Boolean = localCommandExists() ?: true
-
-    private fun localCommandExists(): Boolean? {
-        if (surfaceProbedAt > 0L && System.currentTimeMillis() - surfaceProbedAt < CACHE_TTL_MS) {
-            return surfaceExists
-        }
-
-        val result = runCatching {
-            val script = $$"out=$($$STATUS_BAR_COMMAND 2>&1); rc=$?; echo \"rc=$rc\"; echo \"$out\""
-            val process = Runtime.getRuntime().exec(arrayOf("sh", "-c", script))
-            val finished = process.waitFor(5, TimeUnit.SECONDS)
-            val output = if (finished) {
-                process.inputStream.bufferedReader().readText()
-            } else {
-                ""
-            }
-            process.destroy()
-            if (!finished) return@runCatching null
-
-            val rc = Regex("rc=(\\d+)").find(output)?.groupValues?.getOrNull(1)?.toIntOrNull()
-            when (rc) {
-                0 if output.contains("addBubble") -> true
-                0 -> false
-                else -> null
-            }
-        }.getOrNull()
-
-        surfaceExists = result
-        surfaceProbedAt = System.currentTimeMillis()
-        return result
-    }
+    /**
+     * Whether this device can host bubbles, without requiring privileged access first.
+     *
+     * The answer is definitive when [privilegedUsable] — the real probe ran — and otherwise
+     * only the Android 13 gate, i.e. "still possible" rather than "unsupported". Everything
+     * that actually launches a bubble gates on the privileged access separately, so treating
+     * "unknown" as "unsupported" here would hide the feature on phones that do support it.
+     *
+     * This replaces a probe that read the exit code of a bare `cmd statusbar wmshell-passthrough
+     * bubbles`. That never worked: `cmd` exits 0 for unknown subcommands and for Java crashes
+     * alike, so every device looked capable and the Customisation tile offered a toggle that
+     * the app drawer menu then refused to show.
+     */
+    fun isDeviceSupported(privilegedUsable: Boolean): Boolean =
+        isPlatformSupported && (!privilegedUsable || isSupported())
 
     private fun resolveCommand(): String? {
         if (!PrivilegedShell.isUsable()) return null
@@ -73,8 +63,6 @@ object AppBubble {
     fun invalidate() {
         commandPrefix = null
         probedAt = 0L
-        surfaceExists = null
-        surfaceProbedAt = 0L
     }
 
     fun open(packageName: String): Boolean {

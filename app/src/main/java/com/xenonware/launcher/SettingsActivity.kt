@@ -139,7 +139,7 @@ class SettingsActivity : ComponentActivity() {
                 blackedOutModeEnabled = blackedOut,
                 fontFamily = customFontFamily,
                 mainFont = customMainFontFamily
-            ) { layoutType, isLandscape ->
+            ) { _, _ ->
 
                 val context = LocalContext.current
                 val state by signInViewModel.state.collectAsStateWithLifecycle()

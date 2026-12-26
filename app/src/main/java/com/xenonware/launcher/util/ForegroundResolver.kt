@@ -1,3 +1,5 @@
+@file:Suppress("unused")
+
 package com.xenonware.launcher.util
 
 import androidx.compose.runtime.Composable
@@ -51,7 +53,11 @@ data class MeasuredBrightness(
     val contentIsLight: Boolean,
 ) {
     companion object {
-        val Unknown = MeasuredBrightness(false, false, false)
+        val Unknown = MeasuredBrightness(
+            statusBarIsLight = false,
+            eventIsLight = false,
+            contentIsLight = false
+        )
     }
 }
 

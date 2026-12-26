@@ -7,13 +7,6 @@ import android.os.Process
 import android.provider.Settings
 import android.util.Log
 
-/**
- * Helpers for the special "Usage access" permission that gates [android.app.usage.UsageStatsManager].
- *
- * Unlike runtime permissions this cannot be requested with [android.app.Activity.requestPermissions];
- * the user has to toggle it on a system Settings screen, so the only thing we can do is detect the
- * current state and deep-link there.
- */
 object UsageAccessUtils {
 
     private const val TAG = "UsageAccessUtils"
@@ -37,7 +30,6 @@ object UsageAccessUtils {
         try {
             context.startActivity(intent)
         } catch (e: Exception) {
-            // Some OEM builds omit the dedicated screen; app details always shows the toggle.
             Log.w(TAG, "Usage-access settings unavailable, falling back to app info", e)
             AccessibilityUtils.openAppInfo(context)
         }

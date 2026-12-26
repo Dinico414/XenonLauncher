@@ -415,7 +415,7 @@
     <string name="bubble_shortcut_description">Fügt im App-Menü eine Bubble-Aktion unter „Freies Fenster“ hinzu.</string>
     <string name="bubble_shortcut_needs_privilege">Benötigt Shizuku oder Root. Tippen, um Zugriff anzufordern.</string>
     <string name="bubble_shortcut_granted">Bereit. Bubbles müssen zusätzlich in den Einstellungen aktiviert sein.</string>
-    <string name="bubble_shortcut_unsupported">Auf dieser Android-Version nicht verfügbar. Bubbles benötigen Android 13 oder neuer.</string>
+    <string name="bubble_shortcut_unsupported">Auf diesem Gerät nicht verfügbar. Bubbles benötigen Android 17 oder neuer und ein System, das sie zulässt.</string>
     <string name="freeform">Freies Fenster</string>
     <string name="freeform_shortcut">In freiem Fenster öffnen</string>
     <string name="freeform_shortcut_description">Fügt im App-Menü eine Aktion „Freies Fenster“ unter „Geteilter Bildschirm“ hinzu. Apps öffnen sich in einem schwebenden Fenster, das du verschieben, skalieren und schließen kannst.</string>

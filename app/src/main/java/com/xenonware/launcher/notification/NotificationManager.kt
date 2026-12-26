@@ -32,11 +32,6 @@ data class LauncherNotification(
     val iconKey: String? = null,
     val senderIcon: Drawable? = null,
     val mediaImage: Drawable? = null,
-    /**
-     * True when [mediaImage] is a genuine picture that expanding can enlarge. False when it is
-     * only the notification's surrogate icon (`android.largeIcon`), which is already drawn at
-     * full size in the collapsed row and therefore has nothing to reveal.
-     */
     val hasExpandablePicture: Boolean = false,
     val contentIntent: PendingIntent? = null,
     val actions: List<LauncherNotificationAction> = emptyList(),

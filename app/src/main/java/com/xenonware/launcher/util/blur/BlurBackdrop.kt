@@ -1,12 +1,15 @@
 package com.xenonware.launcher.util.blur
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -22,6 +25,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 @Stable
 class BlurBackdrop internal constructor() {
     var maxRadius: Dp = 16.dp
+    var wallpaper by mutableStateOf<Bitmap?>(null)
     internal val areas = LinkedHashSet<BlurArea>()
 }
 
@@ -114,6 +118,9 @@ fun BlurBackdropLayer(
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { context -> BlurBackdropLayout(context) },
-        update = { view -> view.backdrop = state },
+        update = { view ->
+            view.backdrop = state
+            view.wallpaper = state.wallpaper
+        },
     )
 }

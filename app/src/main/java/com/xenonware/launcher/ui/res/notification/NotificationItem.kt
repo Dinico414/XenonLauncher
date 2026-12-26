@@ -89,6 +89,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -507,7 +508,11 @@ fun NotificationItem(
                     modifier = Modifier
                         .matchParentSize()
                         .background(
-                            colorScheme.surfaceBright.copy(alpha = if (blurBackdrop != null) 0.6f else 0.9f)
+                            if (blurBackdrop != null) {
+                                colorScheme.surfaceBright.copy(alpha = 0.6f)
+                            } else {
+                                lerp(colorScheme.surfaceBright, colorScheme.primary, 0.2f).copy(alpha = 0.9f)
+                            }
                         )
                 )
                 Column(modifier = Modifier.padding(LargestPadding)) {

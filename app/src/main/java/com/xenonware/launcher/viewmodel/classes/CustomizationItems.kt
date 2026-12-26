@@ -1526,37 +1526,45 @@ fun CustomizationItems(
                 )
             }
 
-            // Bubbles only exist from Android 13 on, so the tile is hidden entirely where the
-            // WMShell bubbles command is missing rather than offering a toggle that cannot work.
-            if (bubbleSupported) {
-                item {
-                    val bubbleReady = hasPrivilegedShell
-                    SettingsSwitchTile(
-                        title = stringResource(string.bubble_shortcut),
-                        subtitle = when {
-                            bubbleReady && bubbleShortcutEnabled ->
-                                stringResource(string.bubble_shortcut_granted)
+            // Bubbles need Android 13 or newer, and the drawer menu already hides its Bubble
+            // entry where the platform rejects it. The tile stays visible here so the reason is
+            // discoverable, but it is left off and inert — no switch to flip, no tap target —
+            // instead of the old behaviour of vanishing while the probe answer was still pending.
+            item {
+                val bubbleReady = bubbleSupported && hasPrivilegedShell
+                SettingsSwitchTile(
+                    title = stringResource(string.bubble_shortcut),
+                    subtitle = when {
+                        !bubbleSupported -> stringResource(string.bubble_shortcut_unsupported)
+                        isRequestingPrivilegedShell ->
+                            stringResource(string.bubble_shortcut_needs_privilege)
 
-                            bubbleReady -> stringResource(string.bubble_shortcut_description)
-                            else -> stringResource(string.bubble_shortcut_needs_privilege)
-                        },
-                        checked = bubbleShortcutEnabled && bubbleReady,
-                        onCheckedChange = { viewModel.setBubbleShortcutEnabled(it) },
-                        onClick = { viewModel.setBubbleShortcutEnabled(!bubbleShortcutEnabled) },
-                        icon = {
-                            Icon(
-                                Icons.Rounded.ChatBubbleOutline,
-                                null,
-                                tint = if (bubbleReady) tileSubtitleColor
-                                else tileSubtitleColor.copy(alpha = 0.38f)
-                            )
-                        },
-                        contentColor = if (bubbleReady) Color.Unspecified
-                        else tileSubtitleColor.copy(alpha = 0.38f),
-                        mainContextFont = mainContextFont,
-                        subContextFont = subContextFont
-                    )
-                }
+                        !bubbleReady -> stringResource(string.bubble_shortcut_needs_privilege)
+
+                        bubbleShortcutEnabled -> stringResource(string.bubble_shortcut_granted)
+
+                        else -> stringResource(string.bubble_shortcut_description)
+                    },
+                    checked = bubbleShortcutEnabled && bubbleReady,
+                    onCheckedChange = if (bubbleSupported) {
+                        { viewModel.setBubbleShortcutEnabled(it) }
+                    } else null,
+                    onClick = if (bubbleSupported) {
+                        { viewModel.setBubbleShortcutEnabled(!bubbleShortcutEnabled) }
+                    } else null,
+                    icon = {
+                        Icon(
+                            Icons.Rounded.ChatBubbleOutline,
+                            null,
+                            tint = if (bubbleReady) tileSubtitleColor
+                            else tileSubtitleColor.copy(alpha = 0.38f)
+                        )
+                    },
+                    contentColor = if (bubbleReady) Color.Unspecified
+                    else tileSubtitleColor.copy(alpha = 0.38f),
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
             }
         }
 

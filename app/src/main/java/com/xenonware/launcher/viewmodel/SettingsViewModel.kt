@@ -1054,12 +1054,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshPrivilegedShell() {
         val usable = PrivilegedShell.isUsable()
-        _hasPrivilegedShell.value = usable
-        _bubbleSupported.value = AppBubble.isSurfaceAvailable()
-
         if (!usable) {
             _hasPrivilegedShell.value = false
             _bubbleShortcutEnabled.value = false
+            _bubbleSupported.value = AppBubble.isDeviceSupported(privilegedUsable = false)
             return
         }
         _hasPrivilegedShell.value = true
@@ -1068,12 +1066,19 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         probeBubbleSupport(clearPreferenceWhenMissing = true)
     }
 
+    /**
+     * Resolves [bubbleSupported] through [AppBubble.isDeviceSupported] so the Customisation tile
+     * and the app drawer menu agree: the drawer hides its Bubble entry unless
+     * `bubbleSupported && hasPrivilegedShell`, and the tile only claims the device is unsupported
+     * once the privileged probe has actually ruled it out.
+     */
     private fun probeBubbleSupport(clearPreferenceWhenMissing: Boolean) {
         viewModelScope.launch {
-            val supported = withContext(Dispatchers.IO) { AppBubble.isSupported() }
-            if (supported) _bubbleSupported.value = true
-            val surfaceMissing = withContext(Dispatchers.IO) { !AppBubble.isSurfaceAvailable() }
-            if (clearPreferenceWhenMissing && surfaceMissing &&
+            val supported = withContext(Dispatchers.IO) {
+                AppBubble.isDeviceSupported(privilegedUsable = true)
+            }
+            _bubbleSupported.value = supported
+            if (clearPreferenceWhenMissing && !supported &&
                 sharedPreferenceManager.bubbleShortcutEnabled
             ) {
                 sharedPreferenceManager.bubbleShortcutEnabled = false
@@ -1083,8 +1088,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refreshDeviceCapabilities() {
-        _bubbleSupported.value = AppBubble.isSurfaceAvailable()
-
         if (PrivilegedShell.isUsable() && _hasPrivilegedShell.value) {
             probeBubbleSupport(clearPreferenceWhenMissing = false)
         } else {

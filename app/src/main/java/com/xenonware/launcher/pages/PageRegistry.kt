@@ -14,7 +14,6 @@ data class PageRegistry(
         if (stored >= 0) return stored
         return pages.homeIndex()
     }
-    fun isHomePage(page: HomePage): Boolean = page.id == pages.getOrNull(homeIndex)?.id
 
     companion object {
 
@@ -43,38 +42,9 @@ data class PageRegistry(
     }
 }
 
-fun PagePreferences.movePage(fromIndex: Int, toIndex: Int, registry: PageRegistry) {
-    if (fromIndex == toIndex) return
-    val ids = registry.pages.map { it.id }.toMutableList()
-    if (fromIndex !in ids.indices || toIndex !in ids.indices) return
-    val moved = ids.removeAt(fromIndex)
-    ids.add(toIndex, moved)
-    pageOrder = ids
-}
-
 fun PageRegistry.disabledIds(): List<String> =
     BuiltInPages.map { it.id }.filter { id -> pages.none { it.id == id } }
 
 
 fun PageRegistry.dialogOrder(): List<String> = pages.map { it.id } + disabledIds()
 
-fun PagePreferences.setPageEnabled(page: HomePage, enabled: Boolean, registry: PageRegistry) {
-    val disabled = disabledPageIds.toMutableSet()
-
-    if (enabled) {
-        disabled -= page.id
-    } else {
-        if (registry.pages.size <= 1) return
-        if (registry.isHomePage(page)) return
-        disabled += page.id
-    }
-
-    disabledPageIds = disabled
-}
-
-fun PagePreferences.setHomePage(page: HomePage) {
-    homePageId = page.id
-    if (page.id in disabledPageIds) {
-        disabledPageIds = disabledPageIds - page.id
-    }
-}

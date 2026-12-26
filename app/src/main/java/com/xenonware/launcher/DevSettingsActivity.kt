@@ -114,7 +114,7 @@ class DevSettingsActivity : ComponentActivity() {
                 blackedOutModeEnabled = blackedOut,
                 fontFamily = customFontFamily,
                 mainFont = customMainFontFamily
-            ) { layoutType, isLandscape ->
+            ) { _, _ ->
                 DevSettings(
                     onNavigateBack = { finish() },
                     viewModel = devSettingsViewModel,

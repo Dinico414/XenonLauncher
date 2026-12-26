@@ -37,15 +37,6 @@ fun recedeProgress(position: Float, index: Int, pageCount: Int): Float =
 fun cardProgress(position: Float, cardIndex: Int, pageCount: Int): Float =
     1f - recedeProgress(position, cardIndex, pageCount)
 
-fun swipePair(position: Float, pageCount: Int): Pair<Int, Int> {
-    if (pageCount <= 0) return 0 to 0
-    val nf = pageCount.toFloat()
-    var p = position % nf
-    if (p < 0f) p += nf
-    val from = floor(p).toInt().mod(pageCount)
-    return from to (from + 1).mod(pageCount)
-}
-
 fun cardRecedeProgress(position: Float, index: Int, pageCount: Int, cardIndex: Int): Float {
     if (pageCount <= 0) return 0f
     if (cardIndex !in 0 until pageCount) return 0f

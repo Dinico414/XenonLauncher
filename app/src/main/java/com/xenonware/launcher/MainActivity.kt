@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -133,6 +134,7 @@ import com.xenonware.launcher.util.FontType
 import com.xenonware.launcher.util.LocalDragDropState
 import com.xenonware.launcher.util.MeasuredBrightness
 import com.xenonware.launcher.util.PerfLog
+import com.xenonware.launcher.util.WallpaperBlurLayer
 import com.xenonware.launcher.util.WidgetConfig
 import com.xenonware.launcher.util.WidgetHostHolder
 import com.xenonware.launcher.util.WindowBlurBehind
@@ -141,6 +143,7 @@ import com.xenonware.launcher.util.createCustomFontFamily
 import com.xenonware.launcher.util.glassContainerColor
 import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.rememberBlurAvailable
+import com.xenonware.launcher.util.rememberBlurredWallpaper
 import com.xenonware.launcher.util.rememberDevicePosture
 import com.xenonware.launcher.util.rememberResolvedForeground
 import com.xenonware.launcher.util.rememberWidgetHost
@@ -215,8 +218,8 @@ class MainActivity : ComponentActivity() {
             Log.d(
                 "XenonKeys",
                 "action=${event.action} keyCode=${event.keyCode} " +
-                    "scanCode=${event.scanCode} deviceId=${event.deviceId} " +
-                    "repeat=${event.repeatCount} source=0x${event.source.toString(16)}",
+                        "scanCode=${event.scanCode} deviceId=${event.deviceId} " +
+                        "repeat=${event.repeatCount} source=0x${event.source.toString(16)}",
             )
         }
 
@@ -835,7 +838,7 @@ fun rememberWallpaperBrightness(): WallpaperBrightness {
             Log.d(
                 "WallpaperDarkIcons",
                 "landscape=$landscape bar=${barHeight.toInt()}px of ${screenHeightPx}px " +
-                    "statusBar=$measuredStatusBar content=$measuredContent side=$measuredSide"
+                        "statusBar=$measuredStatusBar content=$measuredContent side=$measuredSide"
             )
         }
 
@@ -1002,6 +1005,9 @@ fun LauncherScreen(
     )
     val hazeState = rememberHazeState()
     val notificationBlurBackdrop = rememberBlurBackdrop()
+    // Null if the wallpaper can't be read, for example a live wallpaper.
+    val blurredWallpaper = rememberBlurredWallpaper()
+    notificationBlurBackdrop.wallpaper = blurredWallpaper
     var showGridSizeDialog by remember { mutableStateOf(false) }
     val appDrawerIsWideScreen = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.width.toDp() >= 640.dp
@@ -1119,7 +1125,11 @@ fun LauncherScreen(
         }
     }
 
-    WindowBlurBehind(radiusPx = if (blurSetting && !showBootWelcome) windowBlurRadiusPx else 0)
+    val systemBlurOff = blurredWallpaper == null &&
+            Build.MANUFACTURER.equals("Google", ignoreCase = true)
+    WindowBlurBehind(
+        radiusPx = if (blurSetting && !showBootWelcome && blurredWallpaper == null) windowBlurRadiusPx else 0
+    )
 
     DragHandler {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1139,6 +1149,14 @@ fun LauncherScreen(
                         .fillMaxSize()
                         .then(if (blurSetting && !showBootWelcome) Modifier.hazeSource(state = hazeState) else Modifier)
                 ) {
+                    // First child: behind the pages and the drawer.
+                    if (blurSetting && !showBootWelcome) {
+                        WallpaperBlurLayer(blurredWallpaper) {
+                            appDrawerBlurProgress.coerceAtLeast(
+                                wallpaperBlurFraction(currentPosition(), pageTypes)
+                            )
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1207,7 +1225,7 @@ fun LauncherScreen(
                                         calendarEvents = calendarEvents,
                                         hazeState = hazeState,
                                         blurSetting = blurSetting,
-                                        blurBackdrop = if (blurSetting && blurAvailable) notificationBlurBackdrop else null,
+                                        blurBackdrop = if (blurSetting && !showBootWelcome && (blurredWallpaper != null || (blurAvailable && !systemBlurOff))) notificationBlurBackdrop else null,
                                         wallpaperDarkIcons = wallpaperDarkIcons,
                                         headerDarkIcons = eventDarkForeground,
                                         onDismissNotification = { viewModel.dismissNotification(it) },
@@ -1219,7 +1237,7 @@ fun LauncherScreen(
 
                                 HomePage.Widgets -> Box(motion) {
                                     val ownsWidgetViews = !infiniteScroll ||
-                                        kotlin.math.abs(physicalPage - pagerState.currentPage) <= 1
+                                            kotlin.math.abs(physicalPage - pagerState.currentPage) <= 1
                                     WidgetPage(
                                         viewModel = viewModel,
                                         isDockVisible = !isDockHiddenByWidgetPage,

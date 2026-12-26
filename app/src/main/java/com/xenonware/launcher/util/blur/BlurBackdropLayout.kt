@@ -1,7 +1,13 @@
 package com.xenonware.launcher.util.blur
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewTreeObserver
@@ -29,16 +35,31 @@ class BlurBackdropLayout(context: Context) : View(context) {
         val alpha: Int,
     )
 
+    internal var wallpaper: Bitmap? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            paint.shader = value?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+            invalidate()
+        }
+
     private var regions: List<Region> = emptyList()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val shaderMatrix = Matrix()
+    private val path = Path()
+    private val location = IntArray(2)
+    private val drawnLocation = IntArray(2)
+
     private val drawables = ArrayList<Drawable>()
     private var failed = false
     private var setRadius: Method? = null
     private var setCorners: Method? = null
-    private val location = IntArray(2)
+
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
         val next = buildRegions()
-        if (next != regions) {
+        if (next != regions || !location.contentEquals(drawnLocation)) {
             regions = next
+            location.copyInto(drawnLocation)
             invalidate()
         }
         true
@@ -51,8 +72,8 @@ class BlurBackdropLayout(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnPreDrawListener(preDraw)
-        drawables.clear()
         regions = emptyList()
+        drawables.clear()
         super.onDetachedFromWindow()
     }
 
@@ -134,6 +155,7 @@ class BlurBackdropLayout(context: Context) : View(context) {
             }
         }
 
+        // The solid part (full strength) is one region with the card's exact corners.
         var solidTop = max(top, area.top + fade)
         var solidBottom = min(bottom, area.bottom - fade)
         if (solidTop > card.top && solidTop < card.top + topR) solidTop = card.top + topR
@@ -175,6 +197,46 @@ class BlurBackdropLayout(context: Context) : View(context) {
         }
     }
 
+    override fun onDraw(canvas: Canvas) {
+        val bitmap = wallpaper
+        if (bitmap == null) {
+            drawSystemBlur(canvas)
+            return
+        }
+        val state = backdrop ?: return
+        val maxRadius = state.maxRadius.value * resources.displayMetrics.density
+
+        shaderMatrix.setScale(
+            rootView.width.toFloat() / bitmap.width,
+            rootView.height.toFloat() / bitmap.height,
+        )
+        shaderMatrix.postTranslate(-location[0].toFloat(), -location[1].toFloat())
+        paint.shader?.setLocalMatrix(shaderMatrix)
+
+        for ((left1, top1, right1, bottom1, tl, tr, bl, br, radius, alpha1) in regions) {
+            // The region's radius carries the edge ramp. Here it becomes opacity.
+            paint.alpha = (alpha1 * radius / maxRadius).roundToInt().coerceIn(0, 255)
+            val l = left1.toFloat()
+            val t = top1.toFloat()
+            val r = right1.toFloat()
+            val b = bottom1.toFloat()
+            if (tl == 0f && tr == 0f && bl == 0f && br == 0f) {
+                canvas.drawRect(l, t, r, b, paint)
+            } else {
+                path.rewind()
+                path.addRoundRect(
+                    l, t, r, b,
+                    floatArrayOf(
+                        tl, tl, tr, tr,
+                        br, br, bl, bl,
+                    ),
+                    Path.Direction.CW,
+                )
+                canvas.drawPath(path, paint)
+            }
+        }
+    }
+
     private fun obtain(index: Int): Drawable? {
         if (index < drawables.size) return drawables[index]
         if (failed) return null
@@ -196,7 +258,7 @@ class BlurBackdropLayout(context: Context) : View(context) {
         }
     }
 
-    override fun onDraw(canvas: Canvas) {
+    private fun drawSystemBlur(canvas: Canvas) {
         if (!canvas.isHardwareAccelerated) return
         regions.forEachIndexed { index, region ->
             val drawable = obtain(index) ?: return
