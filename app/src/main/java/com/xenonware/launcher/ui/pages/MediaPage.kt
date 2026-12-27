@@ -147,7 +147,6 @@ import com.xenonware.launcher.media.MediaAction
 import com.xenonware.launcher.media.MediaControllerManager
 import com.xenonware.launcher.media.MediaState
 import com.xenonware.launcher.ui.res.MusicVisualizer
-import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.res.VisualizerConfig
 import com.xenonware.launcher.ui.res.VisualizerStyle
 import com.xenonware.launcher.ui.res.dock.DockHeight
@@ -1508,7 +1507,6 @@ private fun VisualizerSettingsDropdown(contentColor: Color, hazeState: HazeState
             onDismissRequest = { menuExpanded = false },
             items = menuItems,
             hazeState = hazeState,
-            border = SurfaceBorderHairline,
             offsetY = 48.dp,
             offsetX = 48.dp,
             widthMin = 210.dp,

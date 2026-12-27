@@ -204,7 +204,6 @@ import com.xenonware.launcher.model.isPinnedShortcut
 import com.xenonware.launcher.model.key
 import com.xenonware.launcher.ui.res.AllAppsDivider
 import com.xenonware.launcher.ui.res.ShortcutBadge
-import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.res.notification.NotificationBadge
 import com.xenonware.launcher.ui.res.search.SearchHistoryItem
 import com.xenonware.launcher.ui.res.search.SearchResultItem
@@ -1741,7 +1740,6 @@ fun AppDrawer(
                             items = buildAppMenuItems(app, isSearch = true) { searchResultMenuApp = null },
                             hazeState = if (blurEnabled) hazeState else null,
                             hazeMaterial = { HazeMaterials.regular() },
-                            border = SurfaceBorderHairline,
                             offsetX = with(density) { searchResultPressOffset.x.toDp() },
                             offsetY = with(density) { searchResultPressOffset.y.toDp() },
                             anchorPos = Offset.Zero,
@@ -1829,7 +1827,6 @@ fun AppDrawer(
                             placeholder = stringResource(R.string.search),
                             hazeState = hazeState,
                             hazeMaterial = { HazeMaterials.regular() },
-                            border = SurfaceBorderHairline,
                             navigationProgress = iconMorphProgress,
                             onNavigationClick = { closeSearchOrDismiss() },
                             fontFamily = mainFontFamily,
@@ -1897,7 +1894,6 @@ fun AppDrawer(
                             menuMainContextFont = mainFontFamily,
                             menuSubContextFont = subFontFamily,
                             menuHazeMaterial = { HazeMaterials.regular() },
-                            menuBorder = SurfaceBorderHairline
                         )
                     }
                 }
@@ -1915,7 +1911,6 @@ fun AppDrawer(
                 ) { appMenuInfo = null },
                 hazeState = if (blurEnabled) hazeState else null,
                 hazeMaterial = { HazeMaterials.regular() },
-                border = SurfaceBorderHairline,
                 offsetX = with(density) { request.offset.x.toDp() },
                 offsetY = with(density) { request.offset.y.toDp() },
                 anchorPos = Offset.Zero,

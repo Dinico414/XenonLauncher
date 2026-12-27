@@ -86,7 +86,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.xenon.mylibrary.res.xenonBorder
 import com.xenon.mylibrary.values.BiggestSpacing
 import com.xenon.mylibrary.values.HugeBiggerSpacing
 import com.xenon.mylibrary.values.HugerSpacing
@@ -107,7 +106,6 @@ import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.model.FabAction
 import com.xenonware.launcher.model.key
 import com.xenonware.launcher.notification.LauncherNotification
-import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
 import com.xenonware.launcher.util.LocalDragDropState
@@ -407,7 +405,6 @@ fun DockPill(
                         } else Modifier
                     )
                     .background(baseDockColor.copy(alpha = dockAlpha))
-                    .xenonBorder(SurfaceBorderHairline, CircleShape)
                     .dockPageSwipe(
                         enabled = dockSwipePages,
                         blocked = { dragDropState.isDragging },

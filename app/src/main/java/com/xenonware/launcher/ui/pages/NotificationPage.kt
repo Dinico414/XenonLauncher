@@ -203,7 +203,6 @@ import com.xenonware.launcher.R.string
 import com.xenonware.launcher.accessibility.XenonAccessibilityService
 import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.notification.LauncherNotification
-import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.res.dock.DockHeight
 import com.xenonware.launcher.ui.res.dock.StatusCounters
 import com.xenonware.launcher.ui.res.notification.ChronoCluster
@@ -1041,7 +1040,6 @@ fun NotificationPage(
                     )
                 ),
                 hazeState = if (blurSetting) hazeState else null,
-                border = SurfaceBorderHairline,
                 anchorPos = dropDownOffset,
                 alignment = Alignment.Center,
                 mainContextFont = mainFontFamily
@@ -1074,7 +1072,6 @@ fun NotificationPage(
                     )
                 ),
                 hazeState = if (blurSetting) hazeState else null,
-                border = SurfaceBorderHairline,
                 anchorPos = dropDownOffset,
                 alignment = Alignment.Center,
                 mainContextFont = mainFontFamily

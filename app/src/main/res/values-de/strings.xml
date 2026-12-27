@@ -453,4 +453,10 @@
     <string name="foreground_orientation_portrait">Hochformat</string>
     <string name="foreground_orientation_landscape">Querformat</string>
     <string name="foreground_confirm">Fertig</string>
+    <string name="music_visualizer">Musikvisualisierer</string>
+    <string name="music_visualizer_description">Erscheinungsbild und Verhalten des Musikvisualisierers anpassen</string>
+    <string name="hide_dock_widgets_only_landscape">Nur im Querformat (Widget-Seite)</string>
+    <string name="hide_dock_widgets_only_landscape_description">Dock auf der Widget-Seite nur ausblenden, wenn sich das Gerät im Querformat befindet</string>
+    <string name="hide_dock_media_only_landscape">Nur im Querformat (Medien-Seite)</string>
+    <string name="hide_dock_media_only_landscape_description">Dock auf der Medien-Seite nur ausblenden, wenn sich das Gerät im Querformat befindet</string>
 </resources>

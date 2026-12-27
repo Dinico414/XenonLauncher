@@ -1,13 +1,14 @@
 # Privacy Policy
 
-**Last Updated:** September 23, 2026
+**Last Updated:** December 27, 2026
 
 This privacy policy applies to the **Xenon Launcher** application for Android devices. We believe in absolute transparency and value your privacy above everything else.
 
 > ### 🛡️ Core Privacy Principles
-> - **100% Local Data:** All data generated, parsed, or processed by Xenon Launcher remains strictly on your local device.
+> - **Local Data:** All data generated, parsed, or processed by Xenon Launcher — layouts, icon overrides, hidden apps, search history, and app-usage aggregates — remains strictly on your local device.
 > - **No External Transmission:** We do not operate any external tracking, analytics, or cloud synchronization servers. No personal data, telemetry, or usage metrics are collected or transmitted to anyone.
-> - **No Data Harvesting:** We do not track what apps you open, your layout preferences, your location, or any other activity.
+> - **No Data Harvesting:** We do not track what apps you open, your layout preferences, your location, or any other activity. Usage statistics are read locally only when you grant usage access, and are used solely to rank app suggestions on your own device.
+> - **Only Two Outbound Calls:** Fetching a weather forecast from Open-Meteo, and the optional cloud backup you explicitly trigger. Nothing else leaves your device.
 
 ---
 
@@ -35,13 +36,23 @@ To function effectively as a home screen replacement, Xenon Launcher requires ce
 * **`android.permission.SET_WALLPAPER`**  
   *Purpose:* Allows the launcher to set your system or lock screen wallpaper from within the launcher application settings or themes menu.
 
+### 📈 Usage Access & App Suggestions
+* **`android.permission.PACKAGE_USAGE_STATS`**  
+  *Purpose:* Optional and off until you grant it. Lets the launcher rank suggested apps by how often and at which time of day you actually open them. The usage aggregate is built and stored **strictly on your device** and is never uploaded, shared, or sold. Revoking the permission at any time stops the collection; persisted suggestions remain local and are used only as a fallback.
+
 ### 📍 Local Context & Tools
 * **`android.permission.READ_CONTACTS`**  
   *Purpose:* Allows the search feature or optional contact shortcuts to find contact information directly on your device for rapid interaction.
 * **`android.permission.ACCESS_FINE_LOCATION` / `android.permission.ACCESS_COARSE_LOCATION`**  
-  *Purpose:* Used locally to deliver location-based features such as local weather widgets or astronomical clock visualizations.
+  *Purpose:* Used to pass approximate coordinates to the weather service so it can return a forecast for your area. Your coordinates are sent **only** when a weather refresh runs; no location history is kept. You can also pick a city manually instead of granting location.
 * **`android.permission.READ_CALENDAR` / `android.permission.WRITE_CALENDAR`**  
   *Purpose:* Enables optional calendar/agenda widgets to fetch and show upcoming schedule events directly on your home screen.
+
+### 🛰 Privileged Access (Opt-In)
+* **`moe.shizuku.manager.permission.API_V23` / `moe.shizuku.privileged.api.permission.BIND_SHIZUKU_SERVICE`**  
+  *Purpose:* Requested **only** if you choose to enable the optional "Open in freeform window" or "Open in bubble" app-menu shortcuts. These features need a privileged shell, which the launcher obtains through **Shizuku** (installed separately and started by you over ADB or wireless debugging) or through **root** if your device is rooted. No other part of the launcher depends on this permission, and the privileged shell is used only to launch the app you picked in the mode you picked — no shell output is collected or transmitted.
+* **`com.sameerasw.overcast.permission.READ_WEATHER`**  
+  *Purpose:* Requested **only** if the **Overcast** weather app is installed and you tap "Grant Permission". The launcher then reads the weather data Overcast already publishes (its content provider) and listens for its update broadcast so your Overcast units and icon style flow into At a Glance. The permission is defined by Overcast; you may decline it, in which case the built-in Open-Meteo source is used instead.
 
 ### 🎵 Audio & Visualizer
 * **`android.permission.RECORD_AUDIO` / `android.permission.MODIFY_AUDIO_SETTINGS`**  
@@ -53,7 +64,7 @@ To function effectively as a home screen replacement, Xenon Launcher requires ce
 * **`android.permission.VIBRATE`**  
   *Purpose:* Provides haptic/vibrational feedback when long-pressing, rearranging icons, or invoking gestures.
 * **`android.permission.INTERNET`**  
-  *Purpose:* Included for standard network capabilities such as fetching weather updates from public data feeds and optional user-initiated Google Authentication for Cloud Backup & Restore. No app usage telemetry, device statistics, or layout tracking data is ever sent across the network.
+  *Purpose:* Included for standard network capabilities such as fetching weather updates from public data feeds and optional user-initiated Google Authentication for Cloud Backup & Restore. Weather is fetched from [Open-Meteo](https://open-meteo.com) (no API key, no account) or read from your local Overcast app, and the city search uses Open-Meteo's public geocoding endpoint. No app usage telemetry, device statistics, or layout tracking data is ever sent across the network.
 
 ---
 
@@ -69,6 +80,16 @@ Xenon Launcher provides an **optional** Cloud Backup & Restore feature:
 ## 3. Data Security & Storage
 
 Because all primary launcher data stays local to the sandbox allocated to the application on your device, your data's security relies on the built-in security features of the Android operating system. Xenon Launcher does not employ any third-party analytics SDKs (such as Firebase Analytics, Flurry, or Mixpanel) or advertisement trackers.
+
+### Third-Party Services
+
+| Service | What it receives | Why |
+| :--- | :--- | :--- |
+| **Open-Meteo** (`api.open-meteo.com`) | Approximate coordinates (or the city you picked) | Fetching the forecast. No account, no API key, no identifier. |
+| **Overcast** (if installed and granted) | Nothing — you query its on-device provider | Reading weather Overcast already has. Data never leaves your device. |
+| **Firebase / Google Identity** | Only what you submit when you deliberately sign in | Optional cloud backup. |
+
+No other third party receives data from Xenon Launcher.
 
 ---
 

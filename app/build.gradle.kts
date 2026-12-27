@@ -18,7 +18,7 @@ android {
         applicationId = "com.xenonware.launcher"
         minSdk = 31
         targetSdk = 38
-        versionCode = 3
+        versionCode = 4
         versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

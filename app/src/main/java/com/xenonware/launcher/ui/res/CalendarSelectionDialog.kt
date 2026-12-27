@@ -38,7 +38,6 @@ import com.xenon.mylibrary.res.XenonDialog
 import com.xenon.mylibrary.values.BiggestPadding
 import com.xenon.mylibrary.values.LargeMediumCornerRadius
 import com.xenon.mylibrary.values.LargeMediumSpacer
-import com.xenon.mylibrary.values.LargestCornerRadius
 import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.LargestSpacing
 import com.xenon.mylibrary.values.MediumPadding
@@ -79,7 +78,6 @@ fun CalendarSelectionDialog(
     val subFont = LocalSubFontFamily.current
 
     XenonDialog(
-        modifier = Modifier.surfaceBorder(RoundedCornerShape(LargestCornerRadius)),
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = true),
         mainContextFont = mainFont,

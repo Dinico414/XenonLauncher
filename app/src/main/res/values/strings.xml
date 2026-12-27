@@ -460,4 +460,10 @@
     <string name="foreground_orientation_portrait">Portrait</string>
     <string name="foreground_orientation_landscape">Landscape</string>
     <string name="foreground_confirm">Done</string>
+    <string name="music_visualizer">Music Visualizer</string>
+    <string name="music_visualizer_description">Customize the appearance and behavior of the music visualizer</string>
+    <string name="hide_dock_widgets_only_landscape">Only in landscape (widgets page)</string>
+    <string name="hide_dock_widgets_only_landscape_description">Only hide the dock on the widgets page when the device is in landscape orientation</string>
+    <string name="hide_dock_media_only_landscape">Only in landscape (media page)</string>
+    <string name="hide_dock_media_only_landscape_description">Only hide the dock on the media page when the device is in landscape orientation</string>
 </resources>

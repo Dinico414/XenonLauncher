@@ -65,7 +65,6 @@ import com.xenonware.launcher.data.SharedPreferenceManager
 import com.xenonware.launcher.model.AppInfo
 import com.xenonware.launcher.model.key
 import com.xenonware.launcher.ui.res.IconShape
-import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.theme.XenonTheme
 import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.matches
@@ -269,7 +268,6 @@ private fun SplitScreenPicker(
             onValueChange = { query = it },
             placeholder = stringResource(R.string.search),
             hazeState = if (blurEnabled) hazeState else null,
-            border = SurfaceBorderHairline,
             navigationProgress = iconMorphProgress,
             onNavigationClick = {
                 if (isSearchUIActive) {

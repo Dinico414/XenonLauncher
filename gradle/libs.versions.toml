@@ -30,7 +30,7 @@ leakcanary = "1.0.0"
 shizuku = "13.1.5"
 hiddenApiBypass = "6.2"
 
-xenonCommons = "4.3"
+xenonCommons = "4.5"
 window = "1.5.1"
 #noinspection UnusedVersionCatalogEntry
 xenonUi = "4.0"

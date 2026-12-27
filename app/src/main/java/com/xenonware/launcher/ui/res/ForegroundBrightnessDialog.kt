@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.xenon.mylibrary.R
 import com.xenon.mylibrary.res.XenonDialog
 import com.xenon.mylibrary.res.XenonSingleChoiceButtonGroup
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
@@ -205,36 +206,36 @@ private val BrightnessOrientation.isPortrait: Boolean
 private fun BrightnessOrientation.postureIcon(): ImageVector {
     return when (this) {
         BrightnessOrientation.MAIN_TOP -> Icons.Rounded.KeyboardArrowUp
-        BrightnessOrientation.MAIN_RIGHT -> Icons.Rounded.KeyboardArrowRight
+        BrightnessOrientation.MAIN_RIGHT -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
         BrightnessOrientation.MAIN_BOTTOM -> Icons.Rounded.KeyboardArrowDown
-        BrightnessOrientation.MAIN_LEFT -> Icons.Rounded.KeyboardArrowLeft
+        BrightnessOrientation.MAIN_LEFT -> Icons.AutoMirrored.Rounded.KeyboardArrowLeft
         else -> if (isPortrait) Icons.Rounded.PhoneAndroid else Icons.Rounded.ScreenRotation
     }
 }
 
 private fun BrightnessOrientation.wingIconRes(preferSub: Boolean): Int? = when (this) {
     BrightnessOrientation.MAIN_TOP -> if (preferSub) {
-        com.xenonware.launcher.R.drawable.wing_top_sub
+        R.drawable.ic_wing_top_sub
     } else {
-        com.xenonware.launcher.R.drawable.wing_top_main
+        R.drawable.ic_wing_top_main
     }
 
     BrightnessOrientation.MAIN_RIGHT -> if (preferSub) {
-        com.xenonware.launcher.R.drawable.wing_right_sub
+        R.drawable.ic_wing_right_sub
     } else {
-        com.xenonware.launcher.R.drawable.wing_right_main
+        R.drawable.ic_wing_right_main
     }
 
     BrightnessOrientation.MAIN_BOTTOM -> if (preferSub) {
-        com.xenonware.launcher.R.drawable.wing_bottom_sub
+        R.drawable.ic_wing_bottom_sub
     } else {
-        com.xenonware.launcher.R.drawable.wing_bottom_main
+        R.drawable.ic_wing_bottom_main
     }
 
     BrightnessOrientation.MAIN_LEFT -> if (preferSub) {
-        com.xenonware.launcher.R.drawable.wing_left_sub
+        R.drawable.ic_wing_left_sub
     } else {
-        com.xenonware.launcher.R.drawable.wing_left_main
+        R.drawable.ic_wing_left_main
     }
 
     else -> null
