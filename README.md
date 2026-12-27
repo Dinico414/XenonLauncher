@@ -32,7 +32,9 @@ Stop guessing resource names. Xenon features a **native visual grid browser** fo
 *   **Live Preview:** See every icon in a pack before you apply it.
 *   **App Drawer Scaling:** Customize grid column counts (including portrait-only overrides) and scale app icons, focus rings, and notification badges from `75%` to `125%`.
 *   **Split-Screen Multitasking:** Launch apps directly into split-screen mode from the app drawer with a dedicated app picker for the second slot.
-*   **Freeform Windows & Bubbles:** Optional shortcuts in the app long-press menu open an app in a resizable floating window or as a bubble. Both are opt-in and require privileged access via Shizuku or root — nothing works without it.
+*   **Freeform Windows:** An optional "Open in freeform window" action in the app long-press menu launches an app in a floating window you can move, resize and close.
+*   **Bubbles:** An optional "Open in bubble" action in the app long-press menu posts an app to a system bubble. Requires Android 17+ on a system that supports bubbles, and bubbles turned on in system settings.
+*   **Opt-In Privileged Access:** Both freeform windows and bubbles are driven through a privileged shell obtained from **Shizuku** (no root needed) or root. They are off by default and never requested automatically — without Shizuku/root those two menu entries simply don't appear.
 *   **Usage-Aware App Suggestions:** Rank suggested apps by how often and *when* you actually open them, using on-device usage statistics. Dismiss a suggestion for the current hour, the rest of the day, or permanently, and filter specific apps out of suggestions entirely.
 *   **Manual Overrides:** Long-press any app to swap its icon, adjust zoom levels, or add custom borders.
 
