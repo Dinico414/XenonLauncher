@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -109,6 +110,7 @@ import com.xenonware.launcher.notification.LauncherNotification
 import com.xenonware.launcher.ui.res.SurfaceBorderHairline
 import com.xenonware.launcher.ui.theme.LocalIsDarkTheme
 import com.xenonware.launcher.util.DEFAULT_DOCK_MAX_WIDTH
+import com.xenonware.launcher.util.LocalDragDropState
 import com.xenonware.launcher.util.dockWidthCapDp
 import com.xenonware.launcher.util.sanitizeDockSizeScale
 import dev.chrisbanes.haze.HazeInput
@@ -119,7 +121,6 @@ import kotlin.math.roundToInt
 
 internal enum class DockPage { Status, Apps, Media }
 
-/** Stock dock dimensions. These are multiplied by the user's size preference in [DockPill]. */
 internal val DockHeight = HugeBiggerSpacing
 internal val DockFabSize = HugerSpacing
 internal val DockCollapsedSectionWidth = BiggestSpacing
@@ -276,6 +277,7 @@ fun DockPill(
     dockSafeDrawIme: Boolean = false,
     dockSafeDrawImePortraitOnly: Boolean = false,
     dockSafeDrawImeHardwareKeyboardOnly: Boolean = false,
+    dockSwipePages: Boolean = false,
     hideActionButton: Boolean = false,
     fabSingleTapAction: FabAction = FabAction.OPEN_APP_DRAWER,
     onUnpinApp: (String) -> Unit = {},
@@ -291,6 +293,9 @@ fun DockPill(
     val contentScale = sanitizeDockSizeScale(dockSizeScale)
 
     var currentPage by remember { mutableStateOf(DockPage.Apps) }
+
+    val appsListState = rememberLazyListState()
+    val dragDropState = LocalDragDropState.current
 
     val appContext = LocalContext.current
 
@@ -402,8 +407,21 @@ fun DockPill(
                         } else Modifier
                     )
                     .background(baseDockColor.copy(alpha = dockAlpha))
-                    // Uses the shared hairline so the dock outline always matches the search bar and dialog edges.
                     .xenonBorder(SurfaceBorderHairline, CircleShape)
+                    .dockPageSwipe(
+                        enabled = dockSwipePages,
+                        blocked = { dragDropState.isDragging },
+                        canScrollForward = {
+                            currentPage == DockPage.Apps && appsListState.canScrollForward
+                        },
+                        canScrollBackward = {
+                            currentPage == DockPage.Apps && appsListState.canScrollBackward
+                        }
+                    ) { forward ->
+                        val pages = DockPage.entries
+                        val index = pages.indexOf(currentPage)
+                        currentPage = pages[(index + if (forward) 1 else -1).coerceIn(0, pages.lastIndex)]
+                    }
             ) {
                 Row(
                     modifier = Modifier
@@ -456,7 +474,8 @@ fun DockPill(
                         onUnpinApp = onUnpinApp,
                         modifier = Modifier
                             .then(if (currentPage == DockPage.Apps) Modifier.weight(1f) else Modifier)
-                            .animateContentSize()
+                            .animateContentSize(),
+                        listState = appsListState
                     )
 
                     MediaSection(

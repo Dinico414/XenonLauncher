@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -159,6 +160,7 @@ fun CustomizationItems(
     val infiniteScroll by viewModel.infiniteScroll.collectAsState()
     val hideDockScrolling by viewModel.hideDockScrolling.collectAsState()
     val hideDockScrollingOnlySmall by viewModel.hideDockScrollingOnlySmall.collectAsState()
+    val dockSwipePages by viewModel.dockSwipePages.collectAsState()
     val hideDockWidgets by viewModel.hideDockWidgets.collectAsState()
     val hideDockWidgetsLandscapeOnly by viewModel.hideDockWidgetsLandscapeOnly.collectAsState()
     val hideDockMedia by viewModel.hideDockMedia.collectAsState()
@@ -1608,6 +1610,24 @@ fun CustomizationItems(
             }
 
             // --- Dock Tweaks ---
+            item {
+                SettingsSwitchTile(
+                    title = stringResource(string.dock_swipe_pages),
+                    subtitle = stringResource(string.dock_swipe_pages_description),
+                    checked = dockSwipePages,
+                    onCheckedChange = { viewModel.setDockSwipePages(it) },
+                    onClick = { viewModel.setDockSwipePages(!dockSwipePages) },
+                    icon = {
+                        Icon(
+                            Icons.Rounded.Swipe,
+                            null,
+                            tint = tileSubtitleColor
+                        )
+                    },
+                    mainContextFont = mainContextFont,
+                    subContextFont = subContextFont
+                )
+            }
             item {
                 SettingsSwitchTileContext(
                     shape = tileShape(LocalTilePosition.current),

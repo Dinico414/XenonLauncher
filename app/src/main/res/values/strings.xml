@@ -333,6 +333,8 @@
     <string name="hide_at_a_glance_description">Completely remove the At a Glance section from the notification page</string>
     <string name="experimental_move_web_search">Move Web Search</string>
     <string name="experimental_move_web_search_description">Place web search results at the end of the list</string>
+    <string name="dock_swipe_pages">Swipe to change dock page</string>
+    <string name="dock_swipe_pages_description">Swipe sideways to move between the dock pages. The pinned apps scroll first, and a further swipe changes the page once they reach the end</string>
     <string name="hide_dock_scrolling">Hide dock when scrolling</string>
     <string name="hide_dock_scrolling_description">Hide the dock pill when the app drawer is scrolled down</string>
     <string name="hide_dock_scrolling_only_small">Only on small devices or landscape</string>

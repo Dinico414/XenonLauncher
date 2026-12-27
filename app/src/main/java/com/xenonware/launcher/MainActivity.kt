@@ -576,6 +576,7 @@ class MainActivity : ComponentActivity() {
                 val dockMaxWidth by viewModel.dockMaxWidth.collectAsState()
                 val hideDockScrolling by viewModel.hideDockScrolling.collectAsState()
                 val hideDockScrollingOnlySmall by viewModel.hideDockScrollingOnlySmall.collectAsState()
+                val dockSwipePages by viewModel.dockSwipePages.collectAsState()
                 val hideDockWidgets by viewModel.hideDockWidgets.collectAsState()
                 val hideDockWidgetsLandscapeOnly by viewModel.hideDockWidgetsLandscapeOnly.collectAsState()
                 val hideDockMedia by viewModel.hideDockMedia.collectAsState()
@@ -644,6 +645,7 @@ class MainActivity : ComponentActivity() {
                     dockMaxWidth = dockMaxWidth,
                     hideDockScrolling = hideDockScrolling,
                     hideDockScrollingOnlySmall = hideDockScrollingOnlySmall,
+                    dockSwipePages = dockSwipePages,
                     hideDockWidgets = hideDockWidgets,
                     hideDockWidgetsLandscapeOnly = hideDockWidgetsLandscapeOnly,
                     hideDockMedia = hideDockMedia,
@@ -984,6 +986,7 @@ fun LauncherScreen(
     dockMaxWidth: Int = 540,
     hideDockScrolling: Boolean = false,
     hideDockScrollingOnlySmall: Boolean = false,
+    dockSwipePages: Boolean = false,
     hideDockWidgets: Boolean = false,
     hideDockWidgetsLandscapeOnly: Boolean = false,
     hideDockMedia: Boolean = false,
@@ -1405,6 +1408,7 @@ fun LauncherScreen(
                     dockSafeDrawIme = dockSafeDrawIme && !isReplyingToNotification,
                     dockSafeDrawImePortraitOnly = dockSafeDrawImePortraitOnly,
                     dockSafeDrawImeHardwareKeyboardOnly = dockSafeDrawImeHardwareKeyboardOnly,
+                    dockSwipePages = dockSwipePages,
                     onUnpinApp = { viewModel.unpinApp(it) },
                     onPinApp = { pkg, index -> viewModel.pinApp(pkg, index) },
                     onReorderApp = { from, to -> viewModel.reorderPinnedApp(from, to) },

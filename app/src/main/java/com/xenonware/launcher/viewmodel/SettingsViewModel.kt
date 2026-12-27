@@ -476,6 +476,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _dockMaxWidth = MutableStateFlow(sharedPreferenceManager.dockMaxWidth)
     val dockMaxWidth: StateFlow<Int> = _dockMaxWidth.asStateFlow()
 
+    private val _dockSwipePages = MutableStateFlow(sharedPreferenceManager.dockSwipePages)
+    val dockSwipePages: StateFlow<Boolean> = _dockSwipePages.asStateFlow()
+
     private val _hideDockScrolling = MutableStateFlow(sharedPreferenceManager.hideDockScrolling)
     val hideDockScrolling: StateFlow<Boolean> = _hideDockScrolling.asStateFlow()
 
@@ -692,6 +695,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             "infinite_scroll" -> _infiniteScroll.value = sharedPreferenceManager.infiniteScroll
             "dock_size_scale" -> _dockSizeScale.value = sharedPreferenceManager.dockSizeScale
             "dock_max_width" -> _dockMaxWidth.value = sharedPreferenceManager.dockMaxWidth
+            "dock_swipe_pages" -> _dockSwipePages.value = sharedPreferenceManager.dockSwipePages
             "hide_dock_scrolling" -> _hideDockScrolling.value = sharedPreferenceManager.hideDockScrolling
             "hide_dock_scrolling_only_small" -> _hideDockScrollingOnlySmall.value = sharedPreferenceManager.hideDockScrollingOnlySmall
             "hide_dock_widgets" -> _hideDockWidgets.value = sharedPreferenceManager.hideDockWidgets
@@ -926,6 +930,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val snapped = quantizeDockMaxWidth(width)
         sharedPreferenceManager.dockMaxWidth = snapped
         _dockMaxWidth.value = snapped
+    }
+
+    fun setDockSwipePages(enabled: Boolean) {
+        sharedPreferenceManager.dockSwipePages = enabled
+        _dockSwipePages.value = enabled
     }
 
     fun setHideDockScrolling(enabled: Boolean) {
@@ -1336,6 +1345,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _dockSafeDrawIme.value = false
         _dockSafeDrawImePortraitOnly.value = false
         _dockSafeDrawImeHardwareKeyboardOnly.value = false
+        _dockSwipePages.value = false
         _advancedSearchEnabled.value = true
         _appLabelsEnabled.value = true
         _drawerIconShape.value = IconShape.Circle

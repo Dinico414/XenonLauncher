@@ -280,6 +280,10 @@ class SharedPreferenceManager(context: Context) : PagePreferences {
         get() = quantizeDockMaxWidth(prefs.getInt("dock_max_width", DEFAULT_DOCK_MAX_WIDTH))
         set(value) = prefs.edit { putInt("dock_max_width", quantizeDockMaxWidth(value)) }
 
+    var dockSwipePages: Boolean
+        get() = prefs.getBoolean("dock_swipe_pages", false)
+        set(value) = prefs.edit { putBoolean("dock_swipe_pages", value) }
+
     var hideDockScrolling: Boolean
         get() = prefs.getBoolean("hide_dock_scrolling", false)
         set(value) = prefs.edit { putBoolean("hide_dock_scrolling", value) }
@@ -503,6 +507,7 @@ class SharedPreferenceManager(context: Context) : PagePreferences {
             remove("notification_badge_type")
             remove("dock_safedraw_ime")
             remove("dock_safedraw_ime_portrait_only")
+            remove("dock_swipe_pages")
             remove("drawer_icon_shape")
             remove("drawer_icon_shadow")
             remove("time_shortcut")

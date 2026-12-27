@@ -332,6 +332,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             "infinite_scroll" -> _infiniteScroll.value = prefManager.infiniteScroll
             "dock_size_scale" -> _dockSizeScale.value = prefManager.dockSizeScale
             "dock_max_width" -> _dockMaxWidth.value = prefManager.dockMaxWidth
+            "dock_swipe_pages" -> _dockSwipePages.value = prefManager.dockSwipePages
             "hide_dock_scrolling" -> _hideDockScrolling.value = prefManager.hideDockScrolling
             "hide_dock_scrolling_only_small" -> _hideDockScrollingOnlySmall.value = prefManager.hideDockScrollingOnlySmall
             "hide_dock_widgets" -> _hideDockWidgets.value = prefManager.hideDockWidgets
@@ -553,6 +554,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _dockMaxWidth = MutableStateFlow(prefManager.dockMaxWidth)
     val dockMaxWidth: StateFlow<Int> = _dockMaxWidth
+
+    private val _dockSwipePages = MutableStateFlow(prefManager.dockSwipePages)
+    val dockSwipePages: StateFlow<Boolean> = _dockSwipePages
 
     private val _hideDockScrolling = MutableStateFlow(prefManager.hideDockScrolling)
     val hideDockScrolling: StateFlow<Boolean> = _hideDockScrolling

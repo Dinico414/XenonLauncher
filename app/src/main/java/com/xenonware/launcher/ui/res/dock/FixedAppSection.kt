@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -140,6 +141,7 @@ fun AppsSection(
     onReorderApp: (Int, Int) -> Unit,
     onUnpinApp: (String) -> Unit,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     Surface(
         onClick = { if (isExpanded) onOpenDrawer() else onExpand() },
@@ -157,7 +159,8 @@ fun AppsSection(
                 onAppClick = onAppClick,
                 onPinApp = onPinApp,
                 onReorderApp = onReorderApp,
-                onUnpinApp = onUnpinApp
+                onUnpinApp = onUnpinApp,
+                listState = listState
             )
         } else {
             Box(contentAlignment = Alignment.Center) {
@@ -180,10 +183,10 @@ fun FixedAppSection(
     onPinApp: (String, Int) -> Unit,
     onReorderApp: (Int, Int) -> Unit,
     onUnpinApp: (String) -> Unit,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val dragDropState = LocalDragDropState.current
     val density = LocalDensity.current
-    val listState = rememberLazyListState()
 
     val currentApps by rememberUpdatedState(apps)
     val currentOnPinApp by rememberUpdatedState(onPinApp)

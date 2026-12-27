@@ -331,6 +331,8 @@
     <string name="hide_at_a_glance_description">Entfernt den Abschnitt „Auf einen Blick“ vollständig von der Benachrichtigungsseite</string>
     <string name="experimental_move_web_search">Websuche verschieben</string>
     <string name="experimental_move_web_search_description">Platziert Websuchergebnisse am Ende der Liste</string>
+    <string name="dock_swipe_pages">Wischen zum Wechseln der Dock-Seite</string>
+    <string name="dock_swipe_pages_description">Seitlich wischen, um zwischen den Dock-Seiten zu wechseln. Die angehefteten Apps scrollen zuerst, und ein weiteres Wischen wechselt die Seite, sobald sie das Ende erreicht haben</string>
     <string name="hide_dock_scrolling">Dock beim Scrollen ausblenden</string>
     <string name="hide_dock_scrolling_description">Blendet das Dock aus, wenn der App-Drawer nach unten gescrollt wird</string>
     <string name="hide_dock_scrolling_only_small">Nur auf kleinen Geräten oder im Querformat</string>
