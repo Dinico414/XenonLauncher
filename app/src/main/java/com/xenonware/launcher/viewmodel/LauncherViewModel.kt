@@ -99,10 +99,10 @@ import com.xenonware.launcher.util.widgetPageCount
 import com.xenonware.launcher.weather.WeatherPresentation
 import com.xenonware.launcher.weather.WeatherRefreshSignal
 import com.xenonware.launcher.weather.model.WeatherLocation
+import com.xenonware.launcher.weather.model.WeatherSnapshot
 import com.xenonware.launcher.weather.source.OpenMeteoWeatherSource
 import com.xenonware.launcher.weather.source.OvercastContract
 import com.xenonware.launcher.weather.source.OvercastWeatherSource
-import com.xenonware.launcher.weather.model.WeatherSnapshot
 import com.xenonware.launcher.weather.source.WeatherSourceException
 import com.xenonware.launcher.weather.source.WeatherSourceRegistry
 import kotlinx.coroutines.Dispatchers
@@ -145,9 +145,7 @@ data class WeatherState(
     val maxTemp: String? = null,
     val minTemp: String? = null,
     val dailyCondition: String? = null,
-    /** Overcast's icon for the current condition, as a content URI. Null for other sources. */
     val iconUri: String? = null,
-    /** True when [iconUri] is a single-colour glyph that should be tinted by the caller. */
     val iconTintable: Boolean = false,
 )
 
@@ -456,7 +454,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val suggestionsJson = Json { ignoreUnknownKeys = true }
 
     private val _isLandscape = MutableStateFlow(false)
-    val isLandscape: StateFlow<Boolean> = _isLandscape
 
     private val _widgetColumns = MutableStateFlow(prefManager.widgetColumnsPortrait)
     val widgetColumns: StateFlow<Int> = _widgetColumns
@@ -807,7 +804,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val weatherState: StateFlow<WeatherState> = _weatherState
 
     private val _missingOvercastPermission = MutableStateFlow(false)
-    val missingOvercastPermission: StateFlow<Boolean> = _missingOvercastPermission
 
     private val _batteryLevel = MutableStateFlow(1f)
     val batteryLevel: StateFlow<Float> = _batteryLevel
@@ -1058,14 +1054,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             while (true) {
                 _isForeground.first { it }
 
-                val context = getApplication<Application>()
-                val overcast = OvercastContract.isInstalled(context)
-
                 val age = System.currentTimeMillis() - lastWeatherFetch
-                val fresh = !overcast && (age in 0 until WEATHER_TTL_MS && lastWeatherKey == currentWeatherKey())
+                val fresh = age in 0 until WEATHER_TTL_MS && lastWeatherKey == currentWeatherKey()
                 if (fresh) {
-                    // Overcast tells us when it has new weather, so wait on that too rather than
-                    // sleeping the whole TTL out.
                     val signaled = withTimeoutOrNull((WEATHER_TTL_MS - age).milliseconds) {
                         WeatherRefreshSignal.requests.first()
                         true
@@ -1087,12 +1078,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /**
-     * Asks the configured [WeatherSource] for a reading and publishes it.
-     *
-     * The source layer is the ONLY place that knows where weather comes from, so swapping in an
-     * Overcast-fed source later needs no change here.
-     */
     private suspend fun updateWeatherOnce(): Boolean {
         val context = getApplication<Application>()
         val overcastInstalled = OvercastContract.isInstalled(context)
@@ -1128,21 +1113,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             true
         } catch (e: WeatherSourceException) {
             Log.w(TAG, "Weather source failed: ${e.reason} ${e.message}")
-            if (source.id == OvercastContract.ID) {
-                try {
-                    val fallback = OpenMeteoWeatherSource()
-                    val fallbackLoc = getDeviceLocation()?.let { WeatherLocation(it.latitude, it.longitude) }
-                    if (fallbackLoc != null) {
-                        val snapshot = fallback.fetch(fallbackLoc, null)
-                        publishSnapshot(snapshot)
-                        true
-                    } else {
-                        false
-                    }
-                } catch (_: Exception) {
+            source.id == OvercastContract.ID && try {
+                val fallback = OpenMeteoWeatherSource()
+                val fallbackLoc = getDeviceLocation()?.let { WeatherLocation(it.latitude, it.longitude) }
+                if (fallbackLoc != null) {
+                    val snapshot = fallback.fetch(fallbackLoc, null)
+                    publishSnapshot(snapshot)
+                    true
+                } else {
                     false
                 }
-            } else {
+            } catch (_: Exception) {
                 false
             }
         } catch (e: Exception) {
@@ -2450,7 +2431,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             try {
-                val overcastUri = Uri.parse("content://com.sameerasw.overcast.weather")
+                val overcastUri = "content://com.sameerasw.overcast.weather".toUri()
                 context.contentResolver.registerContentObserver(
                     overcastUri,
                     true,

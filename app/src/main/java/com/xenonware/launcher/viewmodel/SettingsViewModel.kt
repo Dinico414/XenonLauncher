@@ -1291,11 +1291,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onLanguageSettingClicked(context: Context) {
-        val intent = Intent(Settings.ACTION_APP_LOCALE_SETTINGS).apply {
-            data = Uri.fromParts("package", context.packageName, null)
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Intent(Settings.ACTION_APP_LOCALE_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            }
+        } else {
+            Intent(Settings.ACTION_LOCALE_SETTINGS)
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }
     }
 
     fun updateCurrentLanguage() {
@@ -1303,12 +1307,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun getCurrentLocaleDisplayName(): String {
-        val localeManager = getApplication<Application>().getSystemService(Context.LOCALE_SERVICE) as LocaleManager
-        val locales = localeManager.applicationLocales
-        return if (locales.isEmpty) {
-            getApplication<Application>().getString(R.string.system_default)
+        val app = getApplication<Application>()
+        val locale: Locale? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val localeManager = app.getSystemService(Context.LOCALE_SERVICE) as? LocaleManager
+            localeManager?.applicationLocales?.takeIf { !it.isEmpty }?.get(0)
         } else {
-            val locale = locales.get(0)!!
+            app.resources.configuration.locales.takeIf { !it.isEmpty }?.get(0)
+        }
+        return if (locale == null) {
+            app.getString(R.string.system_default)
+        } else {
             locale.getDisplayName(locale).replaceFirstChar { it.uppercase() }
         }
     }
@@ -1335,7 +1343,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun confirmResetSettings() {
         sharedPreferenceManager.clearSettings()
         _showResetSettingsDialog.value = false
-        // Re-initialize StateFlows with default values
         _blackedOutModeEnabled.value = false
         _blurEnabled.value = true
         _glassOpacity.value = DEFAULT_GLASS_OPACITY
