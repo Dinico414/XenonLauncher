@@ -41,6 +41,7 @@ import com.xenonware.launcher.util.FontType
 import com.xenonware.launcher.util.PrivilegedShell
 import com.xenonware.launcher.util.UsageAccessUtils
 import com.xenonware.launcher.util.createCustomFontFamily
+import com.xenonware.launcher.weather.source.OvercastContract
 import kotlinx.coroutines.launch
 
 class PermissionActivity : BasePermissionActivity() {
@@ -184,6 +185,21 @@ class PermissionActivity : BasePermissionActivity() {
                 requestPermissions(arrayOf(permission.ACCESS_COARSE_LOCATION, permission.ACCESS_FINE_LOCATION), 101)
             }
         ))
+
+        if (OvercastContract.isInstalled(this@PermissionActivity)) {
+            add(PermissionItem(
+                name = getString(R.string.overcast_weather_access),
+                description = getString(R.string.overcast_weather_permission_prompt),
+                isGranted = {
+                    val granted = OvercastContract.canRead(it)
+                    if (!granted) currentPermissionName.value = getString(R.string.overcast_weather_access)
+                    granted
+                },
+                request = {
+                    requestPermissions(arrayOf(OvercastContract.PERMISSION), 107)
+                }
+            ))
+        }
 
         // Calendar Access
         add(PermissionItem(

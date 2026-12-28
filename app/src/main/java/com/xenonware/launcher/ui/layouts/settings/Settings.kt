@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.core.content.IntentCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,6 +33,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.max
+import androidx.core.content.IntentCompat
 import com.xenon.mylibrary.ActivityScreen
 import com.xenon.mylibrary.res.DialogClearDataConfirmation
 import com.xenon.mylibrary.res.DialogCoverDisplaySelection
@@ -157,6 +157,13 @@ fun Settings(
                     viewModel.setFabAction(showFabConfigMode, FabAction.OPEN_SHORTCUT, value)
                 }
             }
+        }
+
+        val overcastPermissionLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) {
+            viewModel.refreshPermissions()
+            viewModel.refreshOvercastState()
         }
 
         val packageManager = context.packageManager
@@ -413,7 +420,13 @@ fun Settings(
             PermissionsDialog(
                 permissions = permissionsList,
                 onDismiss = { viewModel.setShowPermissionsDialog(false) },
-                onOpenPermission = { viewModel.openPermissionSettings(context, it) }
+                onOpenPermission = { permission ->
+                    if (permission == com.xenonware.launcher.weather.source.OvercastContract.PERMISSION) {
+                        overcastPermissionLauncher.launch(permission)
+                    } else {
+                        viewModel.openPermissionSettings(context, permission)
+                    }
+                }
             )
         }
 

@@ -740,6 +740,7 @@ class MainActivity : ComponentActivity() {
         viewModel.loadAvailableCalendars()
         viewModel.loadCalendarEvents()
         viewModel.refreshSuggestions()
+        viewModel.refreshWeatherIfKeyChanged()
 
         themePreferenceState = sharedPreferenceManager.theme
         blackedOutModeState = sharedPreferenceManager.blackedOutModeEnabled

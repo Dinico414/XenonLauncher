@@ -968,6 +968,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _audioPermissionGranted.value = hasAudioPermission()
             syncAudioAnalyzer()
             refreshSuggestions()
+            refreshWeatherIfKeyChanged()
         } else {
             unregisterForegroundReceivers()
             viewModelScope.launch(Dispatchers.IO) {
@@ -1044,8 +1045,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         else -> Locale.getDefault().country != "US"
     }
 
-    private fun currentWeatherKey(): String =
-        "${if (isMetric()) "C" else "F"}|${Locale.getDefault().language}"
+    private fun currentWeatherKey(): String {
+        val source = if (OvercastContract.canRead(getApplication())) {
+            OvercastContract.ID
+        } else {
+            "openmeteo"
+        }
+        return "${if (isMetric()) "C" else "F"}|${Locale.getDefault().language}|$source"
+    }
+
+    fun refreshWeatherIfKeyChanged() {
+        if (lastWeatherKey != currentWeatherKey()) {
+            WeatherRefreshSignal.requestRefresh()
+        }
+    }
 
     private fun startWeatherUpdates() {
         weatherJob?.cancel()
