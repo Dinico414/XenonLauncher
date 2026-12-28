@@ -434,6 +434,11 @@
     </plurals>
     <string name="app_menu_order">Reihenfolge des App-Menüs</string>
     <string name="app_menu_order_description">Ordne die Einträge im App-Kontextmenü (langes Drücken) neu an.</string>
+    <string name="home_pages">Home-Seiten</string>
+    <string name="home_pages_description">Seiten neu anordnen, ein- oder ausschalten und festlegen, zu welcher Seite Home zurückkehrt.</string>
+    <string name="home_pages_title">Seitenreihenfolge</string>
+    <string name="home_pages_subtitle">Home-Seiten neu anordnen und Startseite wählen</string>
+    <string name="landing_page">Startseite</string>
     <string name="widget_settings">Widget-Einstellungen</string>
 
     <!-- Pinned shortcuts -->

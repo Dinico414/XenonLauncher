@@ -71,13 +71,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Settings
@@ -150,6 +148,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -925,7 +924,12 @@ fun AppDrawer(
                                         closeMenu()
                                         viewModel.launchAppInFreeform(appKey(app)) { onDismiss() }
                                     },
-                                    leadingIcon = { Icon(Icons.Rounded.OpenInFull, null) }
+                                    leadingIcon = {
+                                        Icon(
+                                            painterResource(com.xenon.mylibrary.R.drawable.ic_free_form_window),
+                                            null
+                                        )
+                                    }
                                 )
                             )
                         }
@@ -940,7 +944,12 @@ fun AppDrawer(
                                         closeMenu()
                                         viewModel.launchAppInBubble(app.packageName) { onDismiss() }
                                     },
-                                    leadingIcon = { Icon(Icons.Rounded.ChatBubbleOutline, null) }
+                                    leadingIcon = {
+                                        Icon(
+                                            painterResource(com.xenon.mylibrary.R.drawable.ic_bubble),
+                                            null
+                                        )
+                                    }
                                 )
                             )
                         }

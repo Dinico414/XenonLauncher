@@ -15,6 +15,7 @@ import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.os.BundleCompat
 import com.xenonware.launcher.ui.res.notification.ChronoDetector
 import com.xenonware.launcher.ui.res.notification.ChronoKind
 import com.xenonware.launcher.ui.res.notification.ChronoState
@@ -254,22 +255,20 @@ object NotificationManager {
                 // ---- media / avatar extraction ----
                 val largeIcon = sbn.notification.getLargeIcon()?.loadDrawable(context)
 
-                @Suppress("DEPRECATION")
                 val picture = (
-                        extras.getParcelable("android.picture", Bitmap::class.java)
+                        BundleCompat.getParcelable(extras, "android.picture", Bitmap::class.java)
                         )?.toDrawable(context.resources)
 
                 val pictureIcon =
-                    extras.getParcelable("android.pictureIcon", Icon::class.java)
+                    BundleCompat.getParcelable(extras, "android.pictureIcon", Icon::class.java)
                         ?.loadDrawable(context)
 
                 val largeIconBig =
-                    extras.getParcelable("android.largeIcon.big", Icon::class.java)
+                    BundleCompat.getParcelable(extras, "android.largeIcon.big", Icon::class.java)
                         ?.loadDrawable(context)
 
-                @Suppress("DEPRECATION")
                 val bigPicture = (
-                        extras.getParcelable("android.bigPicture", Bitmap::class.java)
+                        BundleCompat.getParcelable(extras, "android.bigPicture", Bitmap::class.java)
                         )?.toDrawable(context.resources)
 
                 var messagingImage: Drawable? = null
@@ -281,7 +280,7 @@ object NotificationManager {
                         for (i in messages.indices.reversed()) {
                             val m = messages[i] as? Bundle ?: continue
                             val uri =
-                                m.getParcelable("dataUri", Uri::class.java)
+                                BundleCompat.getParcelable(m, "dataUri", Uri::class.java)
                             if (uri != null && m.getString("dataMimeType")
                                     ?.startsWith("image/") == true
                             ) {

@@ -119,6 +119,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import androidx.core.content.IntentCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.drawable.toDrawable
@@ -515,15 +516,17 @@ fun WidgetPage(
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val data = result.data ?: return@rememberLauncherForActivityResult
-            val intent = data.getParcelableExtra(
-                "android.intent.extra.shortcut.INTENT", Intent::class.java
+            val intent = IntentCompat.getParcelableExtra(
+                data, "android.intent.extra.shortcut.INTENT", Intent::class.java
             )
             val name = data.getStringExtra("android.intent.extra.shortcut.NAME")
-            val iconRes = data.getParcelableExtra(
-                "android.intent.extra.shortcut.ICON_RESOURCE", Intent.ShortcutIconResource::class.java
+            val iconRes = IntentCompat.getParcelableExtra(
+                data,
+                "android.intent.extra.shortcut.ICON_RESOURCE",
+                Intent.ShortcutIconResource::class.java
             )
-            val iconBitmap = data.getParcelableExtra(
-                "android.intent.extra.shortcut.ICON", Bitmap::class.java
+            val iconBitmap = IntentCompat.getParcelableExtra(
+                data, "android.intent.extra.shortcut.ICON", Bitmap::class.java
             )
 
             if (intent != null && name != null) {

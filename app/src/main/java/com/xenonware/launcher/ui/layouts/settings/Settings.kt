@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.IntentCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateFloatAsState
@@ -143,11 +144,13 @@ fun Settings(
             if (result.resultCode == Activity.RESULT_OK) {
                 val data = result.data ?: return@rememberLauncherForActivityResult
                 @Suppress("DEPRECATION")
-                val intent = data.getParcelableExtra(
-                    Intent.EXTRA_SHORTCUT_INTENT, Intent::class.java
-                )
+                val shortcutIntentKey = Intent.EXTRA_SHORTCUT_INTENT
                 @Suppress("DEPRECATION")
-                val name = data.getStringExtra(Intent.EXTRA_SHORTCUT_NAME)
+                val shortcutNameKey = Intent.EXTRA_SHORTCUT_NAME
+                val intent = IntentCompat.getParcelableExtra(
+                    data, shortcutIntentKey, Intent::class.java
+                )
+                val name = data.getStringExtra(shortcutNameKey)
 
                 if (intent != null && name != null) {
                     val value = "$name|${intent.toUri(0)}"
