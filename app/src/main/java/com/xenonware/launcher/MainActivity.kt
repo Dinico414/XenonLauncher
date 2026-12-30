@@ -134,16 +134,17 @@ import com.xenonware.launcher.util.FontType
 import com.xenonware.launcher.util.LocalDragDropState
 import com.xenonware.launcher.util.MeasuredBrightness
 import com.xenonware.launcher.util.PerfLog
-import com.xenonware.launcher.util.WallpaperBlurLayer
 import com.xenonware.launcher.util.WidgetConfig
 import com.xenonware.launcher.util.WidgetHostHolder
 import com.xenonware.launcher.util.WindowBlurBehind
 import com.xenonware.launcher.util.blur.rememberBlurBackdrop
+import com.xenonware.launcher.util.contentBlurRadiusDp
 import com.xenonware.launcher.util.createCustomFontFamily
 import com.xenonware.launcher.util.glassContainerColor
 import com.xenonware.launcher.util.mainFontFamily
 import com.xenonware.launcher.util.rememberBlurAvailable
 import com.xenonware.launcher.util.rememberBlurredWallpaper
+import com.xenonware.launcher.util.windowBlurRadiusPx
 import com.xenonware.launcher.util.rememberDevicePosture
 import com.xenonware.launcher.util.rememberResolvedForeground
 import com.xenonware.launcher.util.rememberWidgetHost
@@ -195,8 +196,6 @@ private class FrameStats {
 }
 
 private const val MAX_ANIMATED_PAGE_JUMP = 3
-
-private const val BlurRadius = 30f
 
 private val SnackbarGap = 16.dp
 
@@ -1078,7 +1077,7 @@ fun LauncherScreen(
         animationSpec = if (drawerInteractiveProgress < 0.99f && isAppDrawerVisible) {
             snap()
         } else {
-            tween(durationMillis = 250)
+            tween(durationMillis = 150)
         },
         label = "blurProgress"
     )
@@ -1092,11 +1091,11 @@ fun LauncherScreen(
     val pageTypes = remember(pages) { pages.map { it.type } }
     val currentPosition by rememberUpdatedState(pagePosition)
     val blurAvailable = rememberBlurAvailable() && blurSetting && !showBootWelcome
-    val windowBlurRadiusPx by remember(showBootWelcome, pageTypes, pagePosition) {
+    val windowBlurRadius by remember(showBootWelcome, pageTypes, pagePosition) {
         derivedStateOf {
             val pageBlur = wallpaperBlurFraction(currentPosition(), pageTypes)
             val p = appDrawerBlurProgress.coerceAtLeast(pageBlur).coerceIn(0f, 1f)
-            ((BlurRadius * p).toInt() / 6) * 6
+            windowBlurRadiusPx(p)
         }
     }
 
@@ -1131,9 +1130,7 @@ fun LauncherScreen(
 
     val systemBlurOff = blurredWallpaper == null &&
             Build.MANUFACTURER.equals("Google", ignoreCase = true)
-    WindowBlurBehind(
-        radiusPx = if (blurSetting && !showBootWelcome && blurredWallpaper == null) windowBlurRadiusPx else 0
-    )
+    WindowBlurBehind(radiusPx = if (blurSetting && !showBootWelcome) windowBlurRadius else 0)
 
     DragHandler {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1142,7 +1139,7 @@ fun LauncherScreen(
                     .fillMaxSize()
                     .then(
                         if (blurAvailable && dialogBlurProgress > 0f) {
-                            Modifier.blur(radius = (20 * dialogBlurProgress).dp)
+                            Modifier.blur(radius = contentBlurRadiusDp(dialogBlurProgress).dp)
                         } else {
                             Modifier
                         }
@@ -1153,20 +1150,12 @@ fun LauncherScreen(
                         .fillMaxSize()
                         .then(if (blurSetting && !showBootWelcome) Modifier.hazeSource(state = hazeState) else Modifier)
                 ) {
-                    // First child: behind the pages and the drawer.
-                    if (blurSetting && !showBootWelcome) {
-                        WallpaperBlurLayer(blurredWallpaper) {
-                            appDrawerBlurProgress.coerceAtLeast(
-                                wallpaperBlurFraction(currentPosition(), pageTypes)
-                            )
-                        }
-                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
                                 if (blurAvailable) {
-                                    Modifier.blur(radius = (20 * appDrawerBlurProgress).dp)
+                                    Modifier.blur(radius = contentBlurRadiusDp(appDrawerBlurProgress).dp)
                                 } else {
                                     Modifier
                                 }

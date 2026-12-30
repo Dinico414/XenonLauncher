@@ -29,7 +29,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -80,6 +79,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
@@ -92,7 +92,9 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -154,7 +156,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -751,6 +752,7 @@ fun NotificationPage(
                                 expanded = eventListShown,
                                 pinModeActive = pinModeActive,
                                 onExpandedChange = { if (!pinModeActive) isGlanceExpanded = it },
+                                onOpenWeather = { viewModel.handleShortcutClick(LauncherViewModel.ShortcutType.WEATHER) },
                                 onLongClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     dropDownOffset = atAGlanceSectionPos + Offset(100f, 100f)
@@ -907,6 +909,7 @@ fun NotificationPage(
                                 expanded = eventListShown,
                                 pinModeActive = pinModeActive,
                                 eventListState = portraitEventListState,
+                                onOpenWeather = { viewModel.handleShortcutClick(LauncherViewModel.ShortcutType.WEATHER) },
                                 onExpandedChange = { expanding ->
                                     if (!pinModeActive) {
                                         isGlanceExpanded = expanding
@@ -1644,6 +1647,32 @@ private fun rememberWeatherLine(weatherState: WeatherState, mode: WeatherViewMod
     }
 }
 
+private val WeatherOpenButtonSize = 32.dp
+
+/** Opens the weather app: a small tonal circle with a chevron, at the end of the weather row. */
+@Composable
+private fun WeatherOpenButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentColor: Color = Color.Unspecified,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    FilledTonalIconButton(
+        onClick = onClick,
+        modifier = modifier.size(WeatherOpenButtonSize),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
+            contentColor = if (contentColor == Color.Unspecified) colorScheme.onSurface else contentColor
+        )
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = stringResource(string.weather),
+            modifier = Modifier.size(ExtraLargeSpacing)
+        )
+    }
+}
+
 @Composable
 private fun WeatherBlock(
     modifier: Modifier = Modifier,
@@ -1711,6 +1740,7 @@ fun AtAGlance(
     isWallpaperDark: Boolean = false,
     headerIsWallpaperDark: Boolean = isWallpaperDark,
     onLongClick: (() -> Unit)? = null,
+    onOpenWeather: (() -> Unit)? = null,
     expanded: Boolean = false,
     pinModeActive: Boolean = false,
     eventListState: LazyListState = rememberLazyListState(),
@@ -1928,6 +1958,7 @@ fun AtAGlance(
                         listState = eventListState,
                         weatherViewMode = weatherViewMode,
                         onWeatherViewModeChange = { weatherViewMode = it },
+                        onOpenWeather = onOpenWeather,
                         isDay = isDay
                     )
                 } else {
@@ -1942,6 +1973,11 @@ fun AtAGlance(
                             modifier = Modifier.onSizeChanged {
                                 weatherBlockHeightPx = it.height
                                 compactContentHeightPx = it.height
+                            },
+                            trailingContent = {
+                                onOpenWeather?.let { openWeather ->
+                                    WeatherOpenButton(onClick = openWeather, contentColor = headerColor)
+                                }
                             }
                         )
                     } else {
@@ -1987,16 +2023,14 @@ fun AtAGlance(
                                                     }
                                                 ),
                                             trailingContent = {
-                                                Spacer(
-                                                    modifier = Modifier
-                                                        .size(BigSpacing)
-                                                        .combinedClickable(
-                                                            interactionSource = remember { MutableInteractionSource() },
-                                                            indication = null,
-                                                            onClick = { onExpandedChange(true) },
-                                                            onLongClick = { onExpandedChange(true) }
-                                                        )
-                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+                                                ) {
+                                                    onOpenWeather?.let { openWeather ->
+                                                        WeatherOpenButton(onClick = openWeather, contentColor = headerColor)
+                                                    }
+                                                }
                                             }
                                         )
                                     }
@@ -2622,6 +2656,7 @@ private fun GlanceEventList(
     listState: LazyListState = rememberLazyListState(),
     weatherViewMode: WeatherViewMode = WeatherViewMode.TODAY,
     onWeatherViewModeChange: (WeatherViewMode) -> Unit = {},
+    onOpenWeather: (() -> Unit)? = null,
     isDay: Boolean = true
 ) {
     val todayLabel = stringResource(string.today)
@@ -2679,6 +2714,11 @@ private fun GlanceEventList(
                         )
                     } else {
                         onPick(0)
+                    }
+                },
+                trailingContent = {
+                    onOpenWeather?.let { openWeather ->
+                        WeatherOpenButton(onClick = openWeather, contentColor = baseColor)
                     }
                 }
             )

@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -36,6 +37,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.function.Consumer
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas as ComposeCanvas
@@ -72,17 +74,17 @@ fun WindowBlurBehind(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentRadius by rememberUpdatedState(radiusPx)
 
     LaunchedEffect(radiusPx) {
         val window = context.findActivity()?.window ?: return@LaunchedEffect
         applyBackgroundBlur(window, radiusPx)
     }
-    DisposableEffect(lifecycleOwner, radiusPx) {
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val window = context.findActivity()?.window ?: return@LifecycleEventObserver
-                setBlurApi31(window, 0)
-                applyBackgroundBlur(window, radiusPx)
+                applyBackgroundBlur(window, currentRadius)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -104,6 +106,25 @@ private fun setBlurApi31(window: Window, radiusPx: Int) {
     window.setBackgroundBlurRadius(if (enabled && radiusPx > 0) radiusPx else 0)
 }
 
+const val MAX_WINDOW_BLUR_PX = 54
+const val MAX_CONTENT_BLUR_DP = 30f
+private const val BLUR_CURVE = 3f
+private const val BLUR_RADIUS_STEP_PX = 6
+
+fun exponentialBlurProgress(progress: Float): Float {
+    val p = progress.coerceIn(0f, 1f)
+    if (p <= 0f) return 0f
+    val peak = exp(BLUR_CURVE) - 1f
+    return ((exp(BLUR_CURVE * p) - 1f) / peak).coerceIn(0f, 1f)
+}
+
+fun windowBlurRadiusPx(progress: Float): Int =
+    ((MAX_WINDOW_BLUR_PX * exponentialBlurProgress(progress)).toInt()
+            / BLUR_RADIUS_STEP_PX) * BLUR_RADIUS_STEP_PX
+
+fun contentBlurRadiusDp(progress: Float): Float =
+    MAX_CONTENT_BLUR_DP * exponentialBlurProgress(progress)
+
 private const val DOWNSCALE = 8
 
 @Composable
@@ -112,7 +133,7 @@ fun rememberBlurredWallpaper(): Bitmap? {
     val lifecycleOwner = LocalLifecycleOwner.current
     val manager = remember { WallpaperManager.getInstance(context) }
     val size = LocalWindowInfo.current.containerSize
-    val radiusPx = with(LocalDensity.current) { 16.dp.toPx() }
+    val radiusPx = with(LocalDensity.current) { 10.dp.toPx() }
 
     var refresh by remember { mutableIntStateOf(0) }
     var granted by remember { mutableStateOf(Environment.isExternalStorageManager()) }
@@ -178,6 +199,11 @@ private fun loadBlurred(context: Context, window: IntSize, radiusPx: Float): Bit
 
     val width = max(1, window.width / DOWNSCALE)
     val height = max(1, window.height / DOWNSCALE)
+    // WallpaperManager.drawable is the system's per-display crop, and WMS then centre-crops it
+    // again: on the Pixel 11 Pro (screen 1280x2856, crop 2410x2683) WindowManagerService reports
+    // frame 2565x2856 / mXOffset -641 / mHScale 1.0643 — exactly max(w/cropW, h/cropH) = 1.0645
+    // with the overflow split evenly. Reproduce that same centre-crop here so the blurred bitmap
+    // sits where the real wallpaper sits.
     val sourceWidth = drawable.intrinsicWidth.takeIf { it > 0 } ?: width
     val sourceHeight = drawable.intrinsicHeight.takeIf { it > 0 } ?: height
     val scale = max(width.toFloat() / sourceWidth, height.toFloat() / sourceHeight)

@@ -18,8 +18,8 @@ android {
         applicationId = "com.xenonware.launcher"
         minSdk = 31
         targetSdk = 38
-        versionCode = 4
-        versionName = "2.1"
+        versionCode = 5
+        versionName = "2.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "XENON_COMMONS_VERSION", "\"${libs.versions.xenonCommons.get()}\"")
